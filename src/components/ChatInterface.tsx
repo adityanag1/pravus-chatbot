@@ -220,13 +220,24 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
     }, 300);
 
     try {
-      // Upload file to backend
-      const response = await apiService.uploadFile(file);
+      // Create basic metadata - in a real app, you might want to prompt the user for this
+      const metadata: apiService.ManualMetadata = {
+        brand: 'Unknown',
+        model: 'Unknown',
+        product_type: '',
+        year: '',
+        language: 'English'
+      };
+
+      // Upload file to backend with metadata
+      const response = await apiService.uploadFile(file, metadata);
       
       // Update UI with the uploaded file
       const newFile: apiService.FileData = {
         name: response.filename,
-        timestamp: Date.now(),
+        brand: response.brand || 'Unknown',
+        model: response.model || 'Unknown',
+        timestamp: response.timestamp || Date.now(),
         file_id: response.file_id
       };
       
@@ -283,7 +294,19 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
   };
   
   // Format time
-  const formatTime = (date: Date | number) => {
+  const formatTime = (date: Date | number | string) => {
+    // Handle string timestamps by converting to number
+    if (typeof date === 'string') {
+      // Try to parse ISO string or convert to number
+      const parsed = Date.parse(date);
+      if (!isNaN(parsed)) {
+        date = parsed;
+      } else {
+        // Fallback to current time if parsing fails
+        date = Date.now();
+      }
+    }
+    
     const dateObj = typeof date === 'number' ? new Date(date) : date;
     return dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };

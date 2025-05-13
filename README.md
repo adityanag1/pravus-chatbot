@@ -1,12 +1,23 @@
 # Pravus.AI Chatbot
 
-A React and Flask application for interacting with electronic manuals.
+A React and Flask application for interacting with electronic manuals, leveraging advanced retrieval-augmented generation (RAG) capabilities with the free Deepseek model.
 
 ## Project Structure
 
 The project consists of two parts:
 - `src/`: React frontend
-- `server/`: Flask backend API
+- `server/`: Flask backend API with RAG system for manuals
+
+## Features
+
+- Chat interface for interacting with electronic manuals
+- Upload and manage multiple PDF manuals
+- Automatic text extraction and embedding from uploaded PDFs
+- Manual search by brand and model
+- Advanced question answering based on manual contents using Deepseek's free LLM
+- Dark/light mode toggle
+- Responsive design for desktop and mobile
+- No API keys required - uses open-source models
 
 ## Setup and Installation
 
@@ -14,6 +25,7 @@ The project consists of two parts:
 - Node.js (v14+ recommended)
 - Python (v3.8+ recommended)
 - npm or yarn
+- 8GB+ GPU recommended for faster inference (though CPU will work)
 
 ### Frontend Setup
 
@@ -60,27 +72,53 @@ python app.py
 
 The backend API will run on http://localhost:5000
 
-## Features
+## Usage
 
-- Chat interface for interacting with electronic manuals
-- Upload and manage multiple PDF documents
-- Dark/light mode toggle
-- Responsive design for desktop and mobile
+### Uploading Manuals
+
+1. Click "Upload Manual" button in the upper right corner
+2. Select a PDF file
+3. Add metadata like brand, model, etc. when prompted
+4. Wait for processing to complete
+
+### Chatting with Pravus
+
+1. Type your question in the chat box
+2. Pravus will search through your uploaded manuals for relevant information
+3. Responses include source citations so you know which manual provided the answer
 
 ## API Endpoints
 
+### Health Check
+- `GET /api/health` - Check if the system is running and what model is loaded
+
 ### Chat
-- `POST /api/chat` - Send a message and get a response
+- `POST /api/chat` - Send a message and get a response based on uploaded manuals
 
 ### File Management
-- `POST /api/upload` - Upload a file
+- `POST /api/upload` - Upload a file with metadata
 - `GET /api/files` - Get list of all uploaded files
 - `DELETE /api/files/<file_id>` - Delete a specific file
 
+### Metadata
+- `GET /api/brands` - Get list of all brands
+- `GET /api/models` - Get list of all models (optionally filtered by brand)
+
+## RAG Implementation Details
+
+The system uses a retrieval-augmented generation approach:
+1. **Document Processing**: PDFs are processed into chunks using LangChain
+2. **Embedding**: Text chunks are embedded using HuggingFace transformers
+3. **Vector Storage**: FAISS is used for efficient vector similarity search
+4. **Retrieval**: Relevant manual sections are retrieved based on query similarity
+5. **Generation**: Deepseek's open-source LLM generates answers based on retrieved context
+
 ## Future Improvements
 
-- Integrate with a real LLM for more sophisticated responses
 - Add user authentication
-- Implement file parsing to extract text from PDFs
-- Add search functionality across documents
+- Support more file formats 
+- Implement real-time collaborative analysis
+- Add support for multiple languages
+- Enhance metadata extraction from documents
+- Try different open-source models (Llama 3, Mistral, etc.)
 
