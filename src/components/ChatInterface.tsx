@@ -34,6 +34,7 @@ import {
   Delete as DeleteIcon,
   Refresh as RefreshIcon
 } from '@mui/icons-material';
+import * as apiService from '../services/api';
 
 // Styled components
 const MessageContainer = styled(Box)(({ theme }) => ({
@@ -110,11 +111,6 @@ interface Message {
   sender: 'user' | 'bot';
 }
 
-interface UploadedFile {
-  name: string;
-  timestamp: Date;
-}
-
 // Main component
 const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) => {
   const [messages, setMessages] = useState<Message[]>([
@@ -130,12 +126,32 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
   });
   const [isProcessing, setIsProcessing] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [uploadedFiles, setUploadedFiles] = useState<UploadedFile[]>([]);
+  const [uploadedFiles, setUploadedFiles] = useState<apiService.FileData[]>([]);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+
+  // Load files from backend on component mount
+  useEffect(() => {
+    fetchFiles();
+  }, []);
+
+  // Fetch files from backend
+  const fetchFiles = async () => {
+    try {
+      const files = await apiService.getFiles();
+      setUploadedFiles(files);
+    } catch (error) {
+      console.error('Failed to fetch files:', error);
+      setUploadSnackbarOpen(true);
+      setUploadStatus({
+        message: 'Failed to load files from server',
+        severity: 'error'
+      });
+    }
+  };
 
   // Auto-scroll to bottom of messages
   useEffect(() => {
@@ -157,20 +173,34 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
     setInputValue('');
     setIsProcessing(true);
 
-    // Simulate backend processing
-    setTimeout(() => {
+    try {
+      // Send message to backend
+      const response = await apiService.sendMessage(inputValue);
+      
       const newBotMessage: Message = {
         id: messages.length + 2,
-        text: "I'm analyzing the electronic manuals for information related to your query. Based on the available documentation, here's what I found that might help with your question...",
+        text: response.response,
         sender: 'bot',
       };
+      
       setMessages(prev => [...prev, newBotMessage]);
+    } catch (error) {
+      console.error('Error sending message:', error);
+      
+      const errorMessage: Message = {
+        id: messages.length + 2,
+        text: "Sorry, I'm having trouble connecting to the server. Please try again later.",
+        sender: 'bot',
+      };
+      
+      setMessages(prev => [...prev, errorMessage]);
+    } finally {
       setIsProcessing(false);
-    }, 2000);
+    }
   };
 
   // Handle file upload
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
@@ -178,52 +208,66 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
     setIsUploading(true);
     setUploadProgress(0);
 
-    // Simulate file upload with progress
-    const uploadInterval = setInterval(() => {
+    // Simulate progress for better UX
+    const progressInterval = setInterval(() => {
       setUploadProgress(prev => {
-        if (prev >= 100) {
-          clearInterval(uploadInterval);
-          setIsUploading(false);
-          
-          // Create a new file object
-          const newFile: UploadedFile = {
-            name: file.name,
-            timestamp: new Date()
-          };
-          
-          // Clear the file input to allow reselecting the same file
-          if (fileInputRef.current) {
-            fileInputRef.current.value = '';
-          }
-          
-          // Filter out any existing file with the same name and add the new file
-          const updatedFiles = uploadedFiles.filter(existingFile => 
-            existingFile.name !== file.name
-          );
-          
-          // Check if we're replacing or adding new
-          const isReplacing = uploadedFiles.length !== updatedFiles.length;
-          
-          // Add the new file
-          updatedFiles.push(newFile);
-          
-          // Update state with the new array
-          setUploadedFiles(updatedFiles);
-          
-          // Show success message
-          setUploadSnackbarOpen(true);
-          setUploadStatus({
-            message: isReplacing 
-              ? `Updated "${file.name}"` 
-              : `Successfully uploaded "${file.name}"`,
-            severity: 'success'
-          });
-          
-          return 100;
+        if (prev >= 90) {
+          clearInterval(progressInterval);
+          return 90;
         }
         return prev + 10;
       });
     }, 300);
+
+    try {
+      // Upload file to backend
+      const response = await apiService.uploadFile(file);
+      
+      // Update UI with the uploaded file
+      const newFile: apiService.FileData = {
+        name: response.filename,
+        timestamp: Date.now(),
+        file_id: response.file_id
+      };
+      
+      // Check if file with same name exists
+      const existingFileIndex = uploadedFiles.findIndex(f => f.name === newFile.name);
+      
+      if (existingFileIndex >= 0) {
+        // Replace existing file
+        const updatedFiles = [...uploadedFiles];
+        updatedFiles[existingFileIndex] = newFile;
+        setUploadedFiles(updatedFiles);
+      } else {
+        // Add new file
+        setUploadedFiles(prev => [...prev, newFile]);
+      }
+      
+      setUploadSnackbarOpen(true);
+      setUploadStatus({
+        message: response.message,
+        severity: 'success'
+      });
+    } catch (error) {
+      console.error('Error uploading file:', error);
+      setUploadSnackbarOpen(true);
+      setUploadStatus({
+        message: 'Failed to upload file',
+        severity: 'error'
+      });
+    } finally {
+      clearInterval(progressInterval);
+      setUploadProgress(100);
+      setTimeout(() => {
+        setIsUploading(false);
+        setUploadProgress(0);
+      }, 500);
+      
+      // Clear the file input
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
   };
 
   // Clear the file input
@@ -239,38 +283,73 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
   };
   
   // Format time
-  const formatTime = (date: Date) => {
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const formatTime = (date: Date | number) => {
+    const dateObj = typeof date === 'number' ? new Date(date) : date;
+    return dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
   
   // Delete uploaded manual
-  const handleDeleteFile = (fileName: string) => {
-    setUploadedFiles(prevFiles => prevFiles.filter(file => file.name !== fileName));
-    setUploadSnackbarOpen(true);
-    setUploadStatus({
-      message: "Manual has been removed",
-      severity: 'info'
-    });
+  const handleDeleteFile = async (fileId?: string) => {
+    if (!fileId) {
+      console.error('No file ID provided');
+      return;
+    }
+    
+    try {
+      const response = await apiService.deleteFile(fileId);
+      
+      if (response.success) {
+        setUploadedFiles(prev => prev.filter(file => file.file_id !== fileId));
+        
+        setUploadSnackbarOpen(true);
+        setUploadStatus({
+          message: response.message,
+          severity: 'info'
+        });
+      }
+    } catch (error) {
+      console.error('Error deleting file:', error);
+      setUploadSnackbarOpen(true);
+      setUploadStatus({
+        message: 'Failed to delete file',
+        severity: 'error'
+      });
+    }
   };
 
   // Reset chat function
-  const handleResetChat = () => {
+  const handleResetChat = async () => {
     setMessages([
       { id: 1, text: 'Hello! I am Pravus, your electronic manuals assistant. How can I help you today?', sender: 'bot' }
     ]);
-    // Clear all uploaded files
-    setUploadedFiles([]);
     
-    // Clear the file input if it has a value
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
+    // Delete all files
+    const deletePromises = uploadedFiles
+      .filter(file => !!file.file_id)
+      .map(file => apiService.deleteFile(file.file_id!));
+    
+    try {
+      await Promise.all(deletePromises);
+      setUploadedFiles([]);
+      
+      // Clear the file input if it has a value
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+      
+      setUploadSnackbarOpen(true);
+      setUploadStatus({
+        message: "Chat and uploaded manuals have been reset",
+        severity: 'info'
+      });
+    } catch (error) {
+      console.error('Error resetting chat:', error);
+      setUploadSnackbarOpen(true);
+      setUploadStatus({
+        message: 'Failed to reset all files',
+        severity: 'error'
+      });
     }
-    
-    setUploadSnackbarOpen(true);
-    setUploadStatus({
-      message: "Chat and uploaded manuals have been reset",
-      severity: 'info'
-    });
   };
 
   return (
@@ -343,7 +422,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
                   </Box>
                   <IconButton 
                     size="small" 
-                    onClick={() => handleDeleteFile(file.name)}
+                    onClick={() => handleDeleteFile(file.file_id)}
                     sx={{ color: theme.palette.error.main }}
                   >
                     <DeleteIcon fontSize="small" />
