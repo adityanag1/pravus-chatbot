@@ -1,0 +1,592 @@
+import React, { useState, useRef, useEffect } from 'react';
+import { 
+  Box, 
+  Container, 
+  TextField, 
+  Button, 
+  Typography, 
+  Paper, 
+  AppBar, 
+  Toolbar,
+  IconButton,
+  LinearProgress,
+  Snackbar,
+  Alert,
+  styled,
+  CircularProgress,
+  PaletteMode,
+  Drawer,
+  List,
+  ListItem,
+  ListItemText,
+  ListItemIcon,
+  Divider,
+  useMediaQuery,
+  useTheme
+} from '@mui/material';
+import { 
+  Send as SendIcon, 
+  AttachFile as AttachFileIcon, 
+  Clear as ClearIcon, 
+  Menu as MenuIcon,
+  Brightness4 as DarkModeIcon,
+  Brightness7 as LightModeIcon,
+  Delete as DeleteIcon,
+  Refresh as RefreshIcon
+} from '@mui/icons-material';
+
+// Styled components
+const MessageContainer = styled(Box)(({ theme }) => ({
+  display: 'flex',
+  flexDirection: 'column',
+  padding: theme.spacing(2),
+  marginBottom: theme.spacing(2),
+  width: '100%',
+  maxWidth: '850px',
+  margin: '0 auto',
+}));
+
+const UserMessage = styled(MessageContainer)(({ theme }) => ({
+  backgroundColor: theme.palette.mode === 'dark' ? '#444654' : '#f7f7f8',
+  color: theme.palette.text.primary,
+  borderTop: `1px solid ${theme.palette.mode === 'dark' ? '#444654' : '#e5e5e5'}`,
+  borderBottom: `1px solid ${theme.palette.mode === 'dark' ? '#444654' : '#e5e5e5'}`,
+}));
+
+const BotMessage = styled(MessageContainer)(({ theme }) => ({
+  backgroundColor: theme.palette.mode === 'dark' ? '#343541' : '#ffffff',
+  color: theme.palette.text.primary,
+  borderTop: `1px solid ${theme.palette.mode === 'dark' ? '#343541' : '#e5e5e5'}`,
+  borderBottom: `1px solid ${theme.palette.mode === 'dark' ? '#343541' : '#e5e5e5'}`,
+}));
+
+const TypingIndicator = styled(Box)(({ theme }) => ({
+  display: 'flex',
+  alignItems: 'center',
+  padding: theme.spacing(2),
+  borderRadius: theme.shape.borderRadius,
+  backgroundColor: theme.palette.mode === 'dark' ? '#343541' : '#ffffff',
+  color: theme.palette.text.primary,
+  width: '100%',
+  maxWidth: '850px',
+  margin: '0 auto',
+}));
+
+const MessageContent = styled(Box)({
+  display: 'flex',
+  alignItems: 'flex-start',
+  maxWidth: '650px',
+  margin: '0 auto',
+  width: '100%',
+});
+
+const Avatar = styled(Box)(({ theme }) => ({
+  width: 36,
+  height: 36,
+  minWidth: 36,
+  minHeight: 36,
+  borderRadius: '4px',
+  marginRight: theme.spacing(2),
+  backgroundColor: theme.palette.primary.main,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  color: 'white',
+  fontWeight: 'bold',
+  flexShrink: 0,
+}));
+
+const drawerWidth = 280;
+
+interface ChatInterfaceProps {
+  toggleColorMode: () => void;
+  mode: PaletteMode;
+}
+
+// Message interface
+interface Message {
+  id: number;
+  text: string;
+  sender: 'user' | 'bot';
+}
+
+interface UploadedFile {
+  name: string;
+  timestamp: Date;
+}
+
+// Main component
+const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) => {
+  const [messages, setMessages] = useState<Message[]>([
+    { id: 1, text: 'Hello! I am Pravus, your electronic manuals assistant. How can I help you today?', sender: 'bot' }
+  ]);
+  const [inputValue, setInputValue] = useState('');
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadSnackbarOpen, setUploadSnackbarOpen] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState<{ message: string, severity: 'success' | 'error' | 'info' }>({ 
+    message: '', 
+    severity: 'info' 
+  });
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [uploadedFiles, setUploadedFiles] = useState<UploadedFile[]>([]);
+  
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+
+  // Auto-scroll to bottom of messages
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
+
+  // Handle message submission
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inputValue.trim()) return;
+
+    const newUserMessage: Message = {
+      id: messages.length + 1,
+      text: inputValue,
+      sender: 'user',
+    };
+
+    setMessages([...messages, newUserMessage]);
+    setInputValue('');
+    setIsProcessing(true);
+
+    // Simulate backend processing
+    setTimeout(() => {
+      const newBotMessage: Message = {
+        id: messages.length + 2,
+        text: "I'm analyzing the electronic manuals for information related to your query. Based on the available documentation, here's what I found that might help with your question...",
+        sender: 'bot',
+      };
+      setMessages(prev => [...prev, newBotMessage]);
+      setIsProcessing(false);
+    }, 2000);
+  };
+
+  // Handle file upload
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    const file = files[0];
+    setIsUploading(true);
+    setUploadProgress(0);
+
+    // Simulate file upload with progress
+    const uploadInterval = setInterval(() => {
+      setUploadProgress(prev => {
+        if (prev >= 100) {
+          clearInterval(uploadInterval);
+          setIsUploading(false);
+          
+          // Create a new file object
+          const newFile: UploadedFile = {
+            name: file.name,
+            timestamp: new Date()
+          };
+          
+          // Clear the file input to allow reselecting the same file
+          if (fileInputRef.current) {
+            fileInputRef.current.value = '';
+          }
+          
+          // Filter out any existing file with the same name and add the new file
+          const updatedFiles = uploadedFiles.filter(existingFile => 
+            existingFile.name !== file.name
+          );
+          
+          // Check if we're replacing or adding new
+          const isReplacing = uploadedFiles.length !== updatedFiles.length;
+          
+          // Add the new file
+          updatedFiles.push(newFile);
+          
+          // Update state with the new array
+          setUploadedFiles(updatedFiles);
+          
+          // Show success message
+          setUploadSnackbarOpen(true);
+          setUploadStatus({
+            message: isReplacing 
+              ? `Updated "${file.name}"` 
+              : `Successfully uploaded "${file.name}"`,
+            severity: 'success'
+          });
+          
+          return 100;
+        }
+        return prev + 10;
+      });
+    }, 300);
+  };
+
+  // Clear the file input
+  const handleClearFile = () => {
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+  
+  // Toggle drawer
+  const toggleDrawer = () => {
+    setDrawerOpen(!drawerOpen);
+  };
+  
+  // Format time
+  const formatTime = (date: Date) => {
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  };
+  
+  // Delete uploaded manual
+  const handleDeleteFile = (fileName: string) => {
+    setUploadedFiles(prevFiles => prevFiles.filter(file => file.name !== fileName));
+    setUploadSnackbarOpen(true);
+    setUploadStatus({
+      message: "Manual has been removed",
+      severity: 'info'
+    });
+  };
+
+  // Reset chat function
+  const handleResetChat = () => {
+    setMessages([
+      { id: 1, text: 'Hello! I am Pravus, your electronic manuals assistant. How can I help you today?', sender: 'bot' }
+    ]);
+    // Clear all uploaded files
+    setUploadedFiles([]);
+    
+    // Clear the file input if it has a value
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+    
+    setUploadSnackbarOpen(true);
+    setUploadStatus({
+      message: "Chat and uploaded manuals have been reset",
+      severity: 'info'
+    });
+  };
+
+  return (
+    <Box sx={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
+      {/* Sidebar */}
+      <Drawer
+        variant={isMobile ? 'temporary' : 'persistent'}
+        open={isMobile ? drawerOpen : true}
+        onClose={toggleDrawer}
+        sx={{
+          width: drawerWidth,
+          flexShrink: 0,
+          '& .MuiDrawer-paper': {
+            width: drawerWidth,
+            boxSizing: 'border-box',
+            backgroundColor: theme.palette.mode === 'dark' ? '#202123' : '#f7f7f8',
+            border: 'none',
+          },
+        }}
+      >
+        <Box sx={{ 
+          p: 2, 
+          display: 'flex', 
+          flexDirection: 'column', 
+          height: '100%'
+        }}>
+          <Typography 
+            variant="h6" 
+            sx={{ 
+              fontWeight: 'bold',
+              pb: 2,
+              borderBottom: `1px solid ${theme.palette.mode === 'dark' ? '#444654' : '#e5e5e5'}`
+            }}
+          >
+            Pravus.AI
+          </Typography>
+          
+          <Typography variant="subtitle2" color="text.secondary" sx={{ mt: 3, mb: 1, pl: 1 }}>
+            Current Manuals
+          </Typography>
+          
+          <Box sx={{ flexGrow: 1, overflow: 'auto' }}>
+            {uploadedFiles.length > 0 ? (
+              uploadedFiles.map((file, index) => (
+                <Box 
+                  key={index}
+                  sx={{ 
+                    p: 1.5,
+                    mb: 1,
+                    borderRadius: 1,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    backgroundColor: theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.04)',
+                  }}
+                >
+                  <Box sx={{ display: 'flex', alignItems: 'center', overflow: 'hidden' }}>
+                    <AttachFileIcon 
+                      fontSize="small" 
+                      sx={{ mr: 1, color: theme.palette.primary.main }} 
+                    />
+                    <Box sx={{ overflow: 'hidden' }}>
+                      <Typography noWrap variant="body2" sx={{ fontWeight: 500 }}>
+                        {file.name}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {formatTime(file.timestamp)}
+                      </Typography>
+                    </Box>
+                  </Box>
+                  <IconButton 
+                    size="small" 
+                    onClick={() => handleDeleteFile(file.name)}
+                    sx={{ color: theme.palette.error.main }}
+                  >
+                    <DeleteIcon fontSize="small" />
+                  </IconButton>
+                </Box>
+              ))
+            ) : (
+              <Typography variant="body2" color="text.secondary" sx={{ pl: 1 }}>
+                No manuals uploaded
+              </Typography>
+            )}
+          </Box>
+          
+          <Divider sx={{ my: 2 }} />
+          
+          <Button 
+            variant="text" 
+            startIcon={mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
+            onClick={toggleColorMode}
+            color="inherit"
+            sx={{ justifyContent: 'flex-start', mb: 1 }}
+          >
+            {mode === 'dark' ? 'Light Mode' : 'Dark Mode'}
+          </Button>
+          
+          <Button 
+            variant="text" 
+            startIcon={<RefreshIcon />}
+            onClick={handleResetChat}
+            color="inherit"
+            sx={{ justifyContent: 'flex-start', mb: 1 }}
+          >
+            Reset Chat
+          </Button>
+        </Box>
+      </Drawer>
+
+      {/* Main content */}
+      <Box sx={{ 
+        flexGrow: 1, 
+        display: 'flex', 
+        flexDirection: 'column',
+        height: '100vh',
+        overflow: 'hidden',
+        backgroundColor: theme.palette.mode === 'dark' ? '#343541' : '#ffffff'
+      }}>
+        {/* App bar */}
+        <AppBar 
+          position="static" 
+          elevation={0}
+          sx={{ 
+            backgroundColor: theme.palette.mode === 'dark' ? '#343541' : '#ffffff',
+            borderBottom: `1px solid ${theme.palette.mode === 'dark' ? '#444654' : '#e5e5e5'}`
+          }}
+        >
+          <Toolbar>
+            {isMobile && (
+              <IconButton 
+                edge="start" 
+                color="inherit" 
+                onClick={toggleDrawer}
+                sx={{ mr: 2 }}
+              >
+                <MenuIcon />
+              </IconButton>
+            )}
+            <Box sx={{ flexGrow: 1 }} />
+            
+            <Box sx={{ display: 'flex', alignItems: 'center' }}>
+              <input
+                type="file"
+                accept=".pdf,.txt,.doc,.docx"
+                style={{ display: 'none' }}
+                id="upload-manual"
+                onChange={handleFileUpload}
+                ref={fileInputRef}
+              />
+              <label htmlFor="upload-manual">
+                <Button 
+                  variant="contained" 
+                  component="span"
+                  startIcon={<AttachFileIcon />}
+                  disabled={isUploading}
+                  color="primary"
+                  size="small"
+                >
+                  Upload Manual
+                </Button>
+              </label>
+              {fileInputRef.current?.value && (
+                <IconButton onClick={handleClearFile} color="inherit">
+                  <ClearIcon />
+                </IconButton>
+              )}
+            </Box>
+          </Toolbar>
+        </AppBar>
+
+        {isUploading && (
+          <Box sx={{ width: '100%', position: 'relative' }}>
+            <LinearProgress 
+              variant="determinate" 
+              value={uploadProgress} 
+              color="primary" 
+              sx={{ height: 4 }}
+            />
+            <Typography 
+              variant="caption" 
+              sx={{ 
+                position: 'absolute', 
+                top: '50%', 
+                left: '50%', 
+                transform: 'translate(-50%, -50%)',
+                color: theme.palette.text.primary
+              }}
+            >
+              {`${Math.round(uploadProgress)}%`}
+            </Typography>
+          </Box>
+        )}
+
+        {/* Messages area */}
+        <Box 
+          sx={{ 
+            flexGrow: 1, 
+            overflow: 'auto',
+            display: 'flex',
+            flexDirection: 'column'
+          }}
+        >
+          {messages.map((message) => (
+            message.sender === 'user' ? (
+              <UserMessage key={message.id}>
+                <MessageContent>
+                  <Avatar>U</Avatar>
+                  <Typography variant="body1" sx={{ wordBreak: 'break-word' }}>
+                    {message.text}
+                  </Typography>
+                </MessageContent>
+              </UserMessage>
+            ) : (
+              <BotMessage key={message.id}>
+                <MessageContent>
+                  <Avatar>P</Avatar>
+                  <Typography variant="body1" sx={{ wordBreak: 'break-word' }}>
+                    {message.text}
+                  </Typography>
+                </MessageContent>
+              </BotMessage>
+            )
+          ))}
+
+          {isProcessing && (
+            <TypingIndicator>
+              <MessageContent>
+                <Avatar>P</Avatar>
+                <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                  <CircularProgress size={20} sx={{ mr: 1 }} />
+                  <Typography variant="body2">Pravus is thinking...</Typography>
+                </Box>
+              </MessageContent>
+            </TypingIndicator>
+          )}
+
+          <div ref={messagesEndRef} />
+        </Box>
+
+        {/* Input area */}
+        <Box 
+          component="form" 
+          onSubmit={handleSubmit}
+          sx={{ 
+            p: 2,
+            borderTop: `1px solid ${theme.palette.mode === 'dark' ? '#444654' : '#e5e5e5'}`,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: theme.palette.mode === 'dark' ? '#343541' : '#ffffff'
+          }}
+        >
+          <Box sx={{ 
+            width: '100%', 
+            maxWidth: '800px', 
+            display: 'flex', 
+            alignItems: 'center',
+            position: 'relative',
+            border: `1px solid ${theme.palette.mode === 'dark' ? '#565869' : '#e5e5e5'}`,
+            borderRadius: theme.shape.borderRadius,
+            p: '2px',
+            '&:focus-within': {
+              borderColor: theme.palette.primary.main,
+            }
+          }}>
+            <TextField
+              fullWidth
+              placeholder="Ask a question about electronic manuals..."
+              variant="standard"
+              value={inputValue}
+              onChange={(e) => setInputValue(e.target.value)}
+              disabled={isProcessing}
+              InputProps={{
+                disableUnderline: true,
+              }}
+              sx={{ 
+                mx: 1,
+                '& .MuiInputBase-input': {
+                  py: 1.5,
+                }
+              }}
+            />
+            <IconButton 
+              type="submit" 
+              size="small"
+              color="primary" 
+              disabled={!inputValue.trim() || isProcessing}
+              sx={{ mr: 1 }}
+            >
+              <SendIcon fontSize="small" />
+            </IconButton>
+          </Box>
+        </Box>
+
+        <Typography variant="caption" color="text.secondary" align="center" sx={{ p: 1, opacity: 0.7 }}>
+          Pravus AI may produce inaccurate information about electronic manuals.
+        </Typography>
+      </Box>
+
+      <Snackbar
+        open={uploadSnackbarOpen}
+        autoHideDuration={6000}
+        onClose={() => setUploadSnackbarOpen(false)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+      >
+        <Alert 
+          onClose={() => setUploadSnackbarOpen(false)} 
+          severity={uploadStatus.severity}
+          sx={{ width: '100%' }}
+        >
+          {uploadStatus.message}
+        </Alert>
+      </Snackbar>
+    </Box>
+  );
+};
+
+export default ChatInterface; 
