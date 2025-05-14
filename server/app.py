@@ -1,6 +1,7 @@
 import os
 import time
 import tempfile
+import traceback
 from typing import Dict, Any
 from datetime import datetime
 
@@ -70,54 +71,72 @@ def chat():
 def upload_file():
     """
     Handle file uploads with metadata
-    
     """
-    if 'file' not in request.files:
-        return jsonify({'error': 'No file part'}), 400
-    
-    file = request.files['file']
-    
-    if file.filename == '':
-        return jsonify({'error': 'No selected file'}), 400
-    
-    # Get metadata from form fields
-    metadata = {}
-    for field in MANUAL_FIELDS:
-        if field in request.form:
-            metadata[field] = request.form[field]
-    
-    # Save file to a temporary location
-    filename = secure_filename(file.filename)
-    temp_dir = tempfile.mkdtemp()
-    temp_path = os.path.join(temp_dir, filename)
-    file.save(temp_path)
-    
     try:
-        # Process the PDF and add to vector store
-        file_id = doc_processor.process_pdf(temp_path, metadata)
+        if 'file' not in request.files:
+            print("Error: No file part in request")
+            return jsonify({'error': 'No file part'}), 400
         
-        # Get the stored metadata
-        file_metadata = doc_processor.metadata[file_id]
+        file = request.files['file']
         
-        return jsonify({
-            'success': True,
-            'file_id': file_id,
-            'filename': file_metadata['filename'],
-            'brand': file_metadata.get('brand', 'Unknown'),
-            'model': file_metadata.get('model', 'Unknown'),
-            'timestamp': file_metadata['timestamp'],
-            'message': f'Successfully uploaded and processed {file_metadata["filename"]}'
-        })
+        if file.filename == '':
+            print("Error: No selected file")
+            return jsonify({'error': 'No selected file'}), 400
+        
+        # Get metadata from form fields
+        metadata = {}
+        for field in MANUAL_FIELDS:
+            if field in request.form:
+                metadata[field] = request.form[field]
+        
+        # Debug: Print metadata
+        print(f"Processing file: {file.filename} with metadata: {metadata}")
+        
+        # Save file to a temporary location
+        filename = secure_filename(file.filename)
+        temp_dir = tempfile.mkdtemp()
+        temp_path = os.path.join(temp_dir, filename)
+        file.save(temp_path)
+        
+        print(f"File saved temporarily at: {temp_path}")
+        
+        try:
+            # Process the PDF and add to vector store
+            file_id = doc_processor.process_pdf(temp_path, metadata)
+            
+            # Get the stored metadata
+            file_metadata = doc_processor.metadata[file_id]
+            
+            return jsonify({
+                'success': True,
+                'file_id': file_id,
+                'filename': file_metadata['filename'],
+                'brand': file_metadata.get('brand', 'Unknown'),
+                'model': file_metadata.get('model', 'Unknown'),
+                'timestamp': file_metadata['timestamp'],
+                'message': f'Successfully uploaded and processed {file_metadata["filename"]}'
+            })
+        except Exception as e:
+            print(f"Error processing file: {str(e)}")
+            print(traceback.format_exc())
+            return jsonify({
+                'error': f'Error processing file: {str(e)}'
+            }), 500
+        finally:
+            # Clean up temporary file
+            try:
+                if os.path.exists(temp_path):
+                    os.remove(temp_path)
+                if os.path.exists(temp_dir):
+                    os.rmdir(temp_dir)
+            except Exception as e:
+                print(f"Error cleaning up temporary files: {str(e)}")
     except Exception as e:
+        print(f"Unexpected error in upload_file: {str(e)}")
+        print(traceback.format_exc())
         return jsonify({
-            'error': f'Error processing file: {str(e)}'
+            'error': f'Server error: {str(e)}'
         }), 500
-    finally:
-        # Clean up temporary file
-        if os.path.exists(temp_path):
-            os.remove(temp_path)
-        if os.path.exists(temp_dir):
-            os.rmdir(temp_dir)
 
 @app.route('/api/files', methods=['GET'])
 def get_files():
@@ -195,6 +214,53 @@ def get_models():
     return jsonify({
         'models': models
     })
+
+@app.route('/api/test/pdf', methods=['GET'])
+def test_pdf_processing():
+    """
+    Test endpoint to verify PDF processing works
+    """
+    try:
+        # Path to a test PDF to include with the application
+        test_file = os.path.join(os.path.dirname(__file__), 'test_data', 'sample.pdf')
+        
+        if not os.path.exists(test_file):
+            # If no test file exists, create a directory and a simple text file for testing
+            test_dir = os.path.join(os.path.dirname(__file__), 'test_data')
+            os.makedirs(test_dir, exist_ok=True)
+            
+            test_file = os.path.join(test_dir, 'sample.txt')
+            with open(test_file, 'w') as f:
+                f.write("This is a test document for testing the PDF processing functionality.")
+            
+            print(f"Created test file at {test_file}")
+        
+        # Test metadata
+        test_metadata = {
+            'brand': 'Test Brand',
+            'model': 'Test Model',
+            'product_type': 'Test',
+            'year': '2023',
+            'language': 'English'
+        }
+        
+        # Process the test file
+        file_id = doc_processor.process_pdf(test_file, test_metadata)
+        
+        return jsonify({
+            'success': True,
+            'message': 'PDF processing test successful',
+            'file_id': file_id,
+            'test_file': test_file
+        })
+    except Exception as e:
+        print(f"Error in test_pdf_processing: {str(e)}")
+        print(traceback.format_exc())
+        return jsonify({
+            'success': False,
+            'error': str(e),
+            'traceback': traceback.format_exc()
+        }), 500
 
 if __name__ == '__main__':
     app.run(debug=True, host='0.0.0.0', port=5000) 

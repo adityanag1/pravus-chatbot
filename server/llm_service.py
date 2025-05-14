@@ -39,9 +39,19 @@ class DeepseekLLM(LLM):
         **kwargs,
     ) -> str:
         """Call the Deepseek API."""
+        # Format API key correctly - it should be "Bearer sk-..."
+        api_key = self.api_key
+        if api_key and not api_key.startswith("Bearer "):
+            # If it starts with "sk-", add the "Bearer " prefix
+            if api_key.startswith("sk-"):
+                api_key = f"Bearer {api_key}"
+            else:
+                # If it doesn't start with either, assume we need to add "Bearer sk-"
+                api_key = f"Bearer sk-{api_key}"
+        
         headers = {
             "Content-Type": "application/json",
-            "Authorization": f"Bearer {self.api_key}"
+            "Authorization": api_key
         }
         
         payload = {
@@ -57,10 +67,12 @@ class DeepseekLLM(LLM):
             payload["stop"] = stop
         
         try:
+            print(f"Calling Deepseek API with model: {self.model}")
             response = requests.post(
                 f"{self.api_base}/chat/completions",
                 headers=headers,
-                json=payload
+                json=payload,
+                timeout=30  # Add timeout to avoid hanging
             )
             response.raise_for_status()
             
@@ -70,7 +82,51 @@ class DeepseekLLM(LLM):
             print(f"Error calling Deepseek API: {e}")
             if hasattr(response, 'text'):
                 print(f"Response text: {response.text}")
-            return "I encountered an error processing your request. Please try again later."
+            
+            # Provide a fallback response based on the prompt
+            return self._generate_fallback_response(prompt)
+    
+    def _generate_fallback_response(self, prompt: str) -> str:
+        """Generate a fallback response when the API call fails."""
+        print("Generating fallback response without API")
+        
+        # Extract the question from the prompt
+        question_match = None
+        if "USER QUESTION:" in prompt:
+            question_match = prompt.split("USER QUESTION:")[-1].strip()
+        elif "USER:" in prompt:
+            question_match = prompt.split("USER:")[-1].strip()
+        
+        # See if we can extract some context
+        context_text = ""
+        if "CONTEXT:" in prompt and question_match:
+            context_parts = prompt.split("CONTEXT:")[1].split(question_match)[0].strip()
+            # Extract a sample from the context
+            if len(context_parts) > 200:
+                context_text = context_parts[:200] + "..."
+            else:
+                context_text = context_parts
+        
+        # Create a basic response
+        if question_match:
+            if context_text:
+                return (
+                    f"I found some information that might help answer your question. "
+                    f"The relevant part from the manual states: '{context_text}'\n\n"
+                    f"Please note that I'm currently running in fallback mode due to API connectivity issues. "
+                    f"For more detailed information, please try again later."
+                )
+            else:
+                return (
+                    f"I'm currently having trouble accessing the full response capabilities. "
+                    f"Please check that your Deepseek API key is correctly configured. "
+                    f"The format should be 'sk-...' or you can add 'Bearer sk-...' if needed."
+                )
+        else:
+            return (
+                "I'm unable to generate a complete response at the moment due to API connectivity issues. "
+                "Please ensure your API key is correctly set up or try again later."
+            )
 
 class LLMService:
     """Service for generating responses using Deepseek API."""

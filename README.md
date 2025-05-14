@@ -12,7 +12,7 @@ The project consists of two parts:
 
 - Chat interface for interacting with electronic manuals
 - Upload and manage multiple PDF manuals
-- Automatic text extraction and embedding from uploaded PDFs
+- Lightweight text extraction and TF-IDF embedding from uploaded PDFs
 - Manual search by brand and model
 - Advanced question answering based on manual contents using Deepseek's API
 - Dark/light mode toggle
@@ -59,7 +59,7 @@ venv\Scripts\activate
 source venv/bin/activate
 ```
 
-3. Install the required packages:
+3. Install the required packages (much faster now):
 ```bash
 pip install -r requirements.txt
 ```
@@ -114,9 +114,9 @@ The backend API will run on http://localhost:5000
 
 ## RAG Implementation Details
 
-The system uses a retrieval-augmented generation approach:
+The system uses a lightweight retrieval-augmented generation approach:
 1. **Document Processing**: PDFs are processed into chunks using LangChain
-2. **Embedding**: Text chunks are embedded using HuggingFace transformers
+2. **Embedding**: Text chunks are embedded using scikit-learn's TF-IDF (no large models needed)
 3. **Vector Storage**: FAISS is used for efficient vector similarity search
 4. **Retrieval**: Relevant manual sections are retrieved based on query similarity
 5. **Generation**: Deepseek API generates answers based on retrieved context
