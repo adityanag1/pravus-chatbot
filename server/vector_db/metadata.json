@@ -1,24 +1,12 @@
 {
-  "aaf0a348843411b01a211982d57b8a20": {
-    "brand": "Sample Brand",
-    "model": "Sample Model",
-    "product_type": "Electronic Device",
-    "year": "2023",
-    "language": "English",
-    "filename": "sample_manual.txt",
-    "path": "./uploads\\aaf0a348843411b01a211982d57b8a20_sample_manual.txt",
-    "timestamp": "2025-05-14T11:57:10.581234",
-    "num_pages": 1,
-    "num_chunks": 1
-  },
-  "f95df1948ba58ee77f40074e4463fd8f": {
+  "57a346db8dc0a399c44edf4ef6127e45": {
     "brand": "Unknown",
     "model": "Unknown",
     "language": "English",
-    "filename": "top_loading_washing_machine.pdf",
-    "path": "./uploads\\f95df1948ba58ee77f40074e4463fd8f_top_loading_washing_machine.pdf",
-    "timestamp": "2025-05-14T12:14:27.291212",
-    "num_pages": 20,
-    "num_chunks": 74
+    "filename": "small.pdf",
+    "path": "./uploads\\57a346db8dc0a399c44edf4ef6127e45_small.pdf",
+    "timestamp": "2025-05-14T12:44:45.069082",
+    "num_pages": 5,
+    "num_chunks": 16
   }
 }

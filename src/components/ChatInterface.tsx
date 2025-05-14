@@ -122,6 +122,7 @@ const MessageContent = styled(Box)({
   maxWidth: '650px',
   margin: '0 auto',
   width: '100%',
+  padding: '0',
 });
 
 const Avatar = styled(Box)(({ theme }) => ({
@@ -129,7 +130,7 @@ const Avatar = styled(Box)(({ theme }) => ({
   height: 36,
   minWidth: 36,
   minHeight: 36,
-  borderRadius: '4px',
+  borderRadius: '8px',
   marginRight: theme.spacing(2),
   backgroundColor: theme.palette.primary.main,
   display: 'flex',
@@ -138,6 +139,8 @@ const Avatar = styled(Box)(({ theme }) => ({
   color: 'white',
   fontWeight: 'bold',
   flexShrink: 0,
+  marginTop: '0',
+  boxShadow: theme.palette.mode === 'dark' ? 'none' : '0 2px 4px rgba(0,0,0,0.1)',
 }));
 
 // Formatted message component with proper typing
@@ -150,7 +153,13 @@ const FormattedMessage: React.FC<FormattedMessageProps> = ({ text }) => {
   const darkModeClass = theme.palette.mode === 'dark' ? 'dark-mode' : '';
   
   return (
-    <MarkdownContent className={`markdown-content ${darkModeClass}`}>
+    <MarkdownContent 
+      className={`markdown-content ${darkModeClass}`}
+      sx={{ 
+        width: '100%',
+        pt: '2px', // Add top padding to align with avatar
+      }}
+    >
       <ReactMarkdown>{text}</ReactMarkdown>
     </MarkdownContent>
   );
@@ -175,7 +184,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
   const [messages, setMessages] = useState<Message[]>([
     { 
       id: 1, 
-      text: 'Hello! I am Pravus, your electronic manuals assistant. I can help you with questions about electronic devices, troubleshooting, and general tech support. Try asking me something like "How do I fix a device that won\'t turn on?" or "What\'s the best way to clean a screen?" You can also upload specific device manuals for more personalized help!', 
+      text: 'Hello! I am Pravus, your electronic manuals assistant. Please upload a manual using the "Upload Manual" button to get started. I can answer questions about your electronic devices based on the manuals you provide.', 
       sender: 'bot' 
     }
   ]);
@@ -408,7 +417,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
     setMessages([
       { 
         id: 1, 
-        text: 'Hello! I am Pravus, your electronic manuals assistant. I can help you with questions about electronic devices, troubleshooting, and general tech support. Try asking me something like "How do I fix a device that won\'t turn on?" or "What\'s the best way to clean a screen?" You can also upload specific device manuals for more personalized help!', 
+        text: 'Hello! I am Pravus, your electronic manuals assistant. Please upload a manual using the "Upload Manual" button to get started. I can answer questions about your electronic devices based on the manuals you provide.', 
         sender: 'bot' 
       }
     ]);
@@ -597,7 +606,16 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
                   startIcon={<AttachFileIcon />}
                   disabled={isUploading}
                   color="primary"
-                  size="small"
+                  size="medium"
+                  sx={{ 
+                    py: 1, 
+                    px: 2, 
+                    fontWeight: 'bold',
+                    boxShadow: '0 2px 5px rgba(0,0,0,0.1)',
+                    '&:hover': {
+                      boxShadow: '0 4px 8px rgba(0,0,0,0.15)'
+                    }
+                  }}
                 >
                   Upload Manual
                 </Button>
@@ -648,7 +666,14 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
               <UserMessage key={message.id}>
                 <MessageContent>
                   <Avatar>U</Avatar>
-                  <Typography variant="body1" sx={{ wordBreak: 'break-word' }}>
+                  <Typography 
+                    variant="body1" 
+                    sx={{ 
+                      wordBreak: 'break-word',
+                      width: '100%',
+                      pt: '2px' // Align with avatar
+                    }}
+                  >
                     {message.text}
                   </Typography>
                 </MessageContent>
@@ -667,7 +692,12 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
             <TypingIndicator>
               <MessageContent>
                 <Avatar>P</Avatar>
-                <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                <Box sx={{ 
+                  display: 'flex', 
+                  alignItems: 'center',
+                  pt: '2px', // Align with avatar
+                  width: '100%'
+                }}>
                   <CircularProgress size={20} sx={{ mr: 1 }} />
                   <Typography variant="body2">Pravus is thinking...</Typography>
                 </Box>
