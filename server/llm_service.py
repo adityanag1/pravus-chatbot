@@ -155,6 +155,13 @@ Your task is to answer the user's question based on the provided context from te
 If the answer is not in the context but you have general knowledge that could help, provide a helpful response based on common electronic device principles.
 Be specific, concise, and only include information that is supported by the context or general knowledge about electronics.
 
+Format your responses with proper structure:
+- Use short paragraphs with clear spacing between them
+- Use bullet points for lists of steps, features, or items
+- Use bold formatting for important terms with **term**
+- Include proper headings with ## for sections if your answer has multiple parts
+- Make sure instructions are clear and numbered when providing a sequence of steps
+
 CONTEXT:
 {context}
 
@@ -173,12 +180,46 @@ Answer the user's question about electronic devices based on your general knowle
 If you don't know the specific answer, provide helpful general guidance about similar devices or common electronic principles.
 Be specific, concise, and practical in your advice.
 
+Format your responses with proper structure:
+- Use short paragraphs with clear spacing between them
+- Use bullet points for lists of steps, features, or items
+- Use bold formatting for important terms with **term**
+- Include proper headings with ## for sections if your answer has multiple parts
+- Make sure instructions are clear and numbered when providing a sequence of steps
+
 USER QUESTION: {question}
 
 Your answer:"""
         
         prompt = PromptTemplate.from_template(template)
         return LLMChain(llm=self.llm, prompt=prompt)
+    
+    def _format_response(self, text: str) -> str:
+        """
+        Clean up and format the LLM response for better readability.
+        """
+        # Remove unnecessary blank lines
+        text = "\n".join(line for line in text.split("\n") if line.strip())
+        
+        # Ensure proper spacing after paragraphs
+        text = text.replace("\n\n\n", "\n\n")
+        
+        # Make sure bullets have proper spacing
+        text = text.replace("\n- ", "\n\n- ")
+        text = text.replace("\n* ", "\n\n* ")
+        
+        # Ensure proper spacing for numbered lists
+        for i in range(1, 10):
+            text = text.replace(f"\n{i}. ", f"\n\n{i}. ")
+        
+        # Ensure proper spacing for headers
+        text = text.replace("\n##", "\n\n##")
+        
+        # Clean up any multiple consecutive new lines
+        while "\n\n\n" in text:
+            text = text.replace("\n\n\n", "\n\n")
+        
+        return text.strip()
     
     def generate_response(
         self, 
@@ -219,8 +260,11 @@ Your answer:"""
                     # Generate response using direct template
                     result = self.direct_template.run(question=question)
                     
+                    # Format the response
+                    formatted_result = self._format_response(result)
+                    
                     return {
-                        "response": result,
+                        "response": formatted_result,
                         "sources": [],
                         "timestamp": None
                     }
@@ -256,6 +300,9 @@ Your answer:"""
                 question=question
             )
             
+            # Format the response
+            formatted_result = self._format_response(result)
+            
             # Extract source information
             sources = []
             for doc in context_docs:
@@ -269,7 +316,7 @@ Your answer:"""
                     sources.append(source)
             
             return {
-                "response": result,
+                "response": formatted_result,
                 "sources": sources,
                 "timestamp": None
             }

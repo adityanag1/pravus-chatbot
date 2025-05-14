@@ -34,7 +34,10 @@ import {
   Delete as DeleteIcon,
   Refresh as RefreshIcon
 } from '@mui/icons-material';
+// @ts-ignore
+import ReactMarkdown from 'react-markdown';
 import * as apiService from '../services/api';
+import './MarkdownStyles.css';
 
 // Styled components
 const MessageContainer = styled(Box)(({ theme }) => ({
@@ -45,6 +48,46 @@ const MessageContainer = styled(Box)(({ theme }) => ({
   width: '100%',
   maxWidth: '850px',
   margin: '0 auto',
+}));
+
+// Styled component for markdown content
+const MarkdownContent = styled(Box)(({ theme }) => ({
+  '& p': {
+    marginTop: theme.spacing(1),
+    marginBottom: theme.spacing(1),
+  },
+  '& ul, & ol': {
+    marginTop: theme.spacing(0.5),
+    marginBottom: theme.spacing(0.5),
+    paddingLeft: theme.spacing(3),
+  },
+  '& li': {
+    marginTop: theme.spacing(0.5),
+    marginBottom: theme.spacing(0.5),
+  },
+  '& h2, & h3, & h4': {
+    marginTop: theme.spacing(2),
+    marginBottom: theme.spacing(1),
+    fontWeight: 600,
+  },
+  '& code': {
+    backgroundColor: theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.05)',
+    padding: '2px 4px',
+    borderRadius: 4,
+    fontFamily: 'monospace',
+  },
+  '& strong': {
+    fontWeight: 600,
+    color: theme.palette.mode === 'dark' ? theme.palette.primary.light : theme.palette.primary.main,
+  },
+  '& a': {
+    color: theme.palette.primary.main,
+    textDecoration: 'underline',
+  },
+  '& img': {
+    maxWidth: '100%',
+    borderRadius: theme.shape.borderRadius,
+  },
 }));
 
 const UserMessage = styled(MessageContainer)(({ theme }) => ({
@@ -96,6 +139,22 @@ const Avatar = styled(Box)(({ theme }) => ({
   fontWeight: 'bold',
   flexShrink: 0,
 }));
+
+// Formatted message component with proper typing
+interface FormattedMessageProps {
+  text: string;
+}
+
+const FormattedMessage: React.FC<FormattedMessageProps> = ({ text }) => {
+  const theme = useTheme();
+  const darkModeClass = theme.palette.mode === 'dark' ? 'dark-mode' : '';
+  
+  return (
+    <MarkdownContent className={`markdown-content ${darkModeClass}`}>
+      <ReactMarkdown>{text}</ReactMarkdown>
+    </MarkdownContent>
+  );
+};
 
 const drawerWidth = 280;
 
@@ -598,9 +657,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
               <BotMessage key={message.id}>
                 <MessageContent>
                   <Avatar>P</Avatar>
-                  <Typography variant="body1" sx={{ wordBreak: 'break-word' }}>
-                    {message.text}
-                  </Typography>
+                  <FormattedMessage text={message.text} />
                 </MessageContent>
               </BotMessage>
             )
