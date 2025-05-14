@@ -4,8 +4,9 @@ from dotenv import load_dotenv
 # Load environment variables from .env file if present
 load_dotenv()
 
-# API Keys - no longer needed for Deepseek
-# OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY', '')
+# API Keys
+DEEPSEEK_API_KEY = os.environ.get('DEEPSEEK_API_KEY', '')
+DEEPSEEK_API_BASE = os.environ.get('DEEPSEEK_API_BASE', 'https://api.deepseek.com/v1')
 
 # Vector DB settings
 VECTOR_DB_PATH = os.environ.get('VECTOR_DB_PATH', './vector_db')
@@ -21,8 +22,8 @@ MANUAL_FIELDS = ['brand', 'model', 'product_type', 'year', 'language']
 DEFAULT_EMBEDDING_MODEL = "sentence-transformers/all-mpnet-base-v2"
 
 # Default LLM parameters
-# Changed from OpenAI to Deepseek
-DEFAULT_LLM_MODEL = "deepseek-ai/deepseek-coder-6.7b-instruct"
+# Using Deepseek API model
+DEFAULT_LLM_MODEL = "deepseek-chat"
 DEFAULT_LLM_TEMPERATURE = 0.3
 DEFAULT_LLM_MAX_TOKENS = 500
 

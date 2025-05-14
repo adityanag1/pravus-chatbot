@@ -1,74 +1,93 @@
 from typing import Dict, List, Optional
 import os
+import requests
+import json
 
-# Replace OpenAI with HuggingFace models
-from langchain_huggingface import HuggingFaceEndpoint, HuggingFacePipeline
-from langchain.llms import HuggingFacePipeline as LangChainHuggingFacePipeline
 from langchain.schema import Document
 from langchain.prompts import PromptTemplate
 from langchain.chains import LLMChain
-from transformers import AutoTokenizer, AutoModelForCausalLM, pipeline
-import torch
+from langchain.llms import BaseLLM
+from langchain.callbacks.manager import CallbackManagerForLLMRun
+from langchain.llms.base import LLM
 
 from config import (
+    DEEPSEEK_API_KEY,
+    DEEPSEEK_API_BASE,
     DEFAULT_LLM_MODEL,
     DEFAULT_LLM_TEMPERATURE,
-    DEFAULT_LLM_MAX_TOKENS,
-    ENABLE_MODEL_QUANTIZATION
+    DEFAULT_LLM_MAX_TOKENS
 )
 
+class DeepseekLLM(LLM):
+    """Custom LLM for Deepseek API."""
+    
+    api_key: str
+    api_base: str
+    model: str = DEFAULT_LLM_MODEL
+    temperature: float = DEFAULT_LLM_TEMPERATURE
+    max_tokens: int = DEFAULT_LLM_MAX_TOKENS
+    
+    @property
+    def _llm_type(self) -> str:
+        return "deepseek_api"
+    
+    def _call(
+        self,
+        prompt: str,
+        stop: Optional[List[str]] = None,
+        run_manager: Optional[CallbackManagerForLLMRun] = None,
+        **kwargs,
+    ) -> str:
+        """Call the Deepseek API."""
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {self.api_key}"
+        }
+        
+        payload = {
+            "model": self.model,
+            "messages": [
+                {"role": "user", "content": prompt}
+            ],
+            "temperature": self.temperature,
+            "max_tokens": self.max_tokens
+        }
+        
+        if stop:
+            payload["stop"] = stop
+        
+        try:
+            response = requests.post(
+                f"{self.api_base}/chat/completions",
+                headers=headers,
+                json=payload
+            )
+            response.raise_for_status()
+            
+            result = response.json()
+            return result["choices"][0]["message"]["content"]
+        except Exception as e:
+            print(f"Error calling Deepseek API: {e}")
+            if hasattr(response, 'text'):
+                print(f"Response text: {response.text}")
+            return "I encountered an error processing your request. Please try again later."
+
 class LLMService:
-    """Service for generating responses using Deepseek or other HuggingFace models."""
+    """Service for generating responses using Deepseek API."""
     
     def __init__(self):
-        # Initialize Deepseek LLM
-        self.llm = self._initialize_model()
+        # Initialize Deepseek LLM using API
+        self.llm = DeepseekLLM(
+            api_key=DEEPSEEK_API_KEY,
+            api_base=DEEPSEEK_API_BASE
+        )
         
         # Create prompt templates
         self.qa_template = self._create_qa_template()
     
-    def _initialize_model(self):
-        """Initialize the Deepseek model with transformers pipeline."""
-        print(f"Loading model: {DEFAULT_LLM_MODEL}")
-        
-        # Load tokenizer
-        tokenizer = AutoTokenizer.from_pretrained(DEFAULT_LLM_MODEL)
-        
-        # Load model with quantization if enabled
-        if ENABLE_MODEL_QUANTIZATION:
-            model = AutoModelForCausalLM.from_pretrained(
-                DEFAULT_LLM_MODEL,
-                torch_dtype=torch.float16,
-                device_map="auto",
-                load_in_8bit=True  # Use 8-bit quantization
-            )
-        else:
-            model = AutoModelForCausalLM.from_pretrained(
-                DEFAULT_LLM_MODEL,
-                torch_dtype=torch.float16,
-                device_map="auto"
-            )
-        
-        # Create text generation pipeline
-        text_pipeline = pipeline(
-            "text-generation",
-            model=model,
-            tokenizer=tokenizer,
-            max_new_tokens=DEFAULT_LLM_MAX_TOKENS,
-            temperature=DEFAULT_LLM_TEMPERATURE,
-            repetition_penalty=1.1,
-            return_full_text=False
-        )
-        
-        # Wrap the pipeline in LangChain
-        llm = LangChainHuggingFacePipeline(pipeline=text_pipeline)
-        
-        return llm
-    
     def _create_qa_template(self) -> PromptTemplate:
         """Create the Q&A prompt template for Deepseek."""
-        template = """<｜begin▁of▁conversation｜>
-You are Pravus, an AI assistant specialized in electronic manuals and technical documentation.
+        template = """You are Pravus, an AI assistant specialized in electronic manuals and technical documentation.
 
 Your task is to answer the user's question based on the provided context from technical manuals.
 If the answer is not in the context, say that you don't have enough information on that topic and suggest what manual might have that information.
@@ -77,9 +96,9 @@ Be specific, concise, and only include information that is supported by the cont
 CONTEXT:
 {context}
 
-USER: {question}
+USER QUESTION: {question}
 
-ASSISTANT: """
+Your answer:"""
         
         prompt = PromptTemplate.from_template(template)
         return LLMChain(llm=self.llm, prompt=prompt)

@@ -1,6 +1,6 @@
 # Pravus.AI Chatbot
 
-A React and Flask application for interacting with electronic manuals, leveraging advanced retrieval-augmented generation (RAG) capabilities with the free Deepseek model.
+A React and Flask application for interacting with electronic manuals, leveraging advanced retrieval-augmented generation (RAG) capabilities with the Deepseek API.
 
 ## Project Structure
 
@@ -14,10 +14,9 @@ The project consists of two parts:
 - Upload and manage multiple PDF manuals
 - Automatic text extraction and embedding from uploaded PDFs
 - Manual search by brand and model
-- Advanced question answering based on manual contents using Deepseek's free LLM
+- Advanced question answering based on manual contents using Deepseek's API
 - Dark/light mode toggle
 - Responsive design for desktop and mobile
-- No API keys required - uses open-source models
 
 ## Setup and Installation
 
@@ -25,7 +24,7 @@ The project consists of two parts:
 - Node.js (v14+ recommended)
 - Python (v3.8+ recommended)
 - npm or yarn
-- 8GB+ GPU recommended for faster inference (though CPU will work)
+- Deepseek API key (free trial available at https://deepseek.com)
 
 ### Frontend Setup
 
@@ -65,7 +64,16 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-4. Run the Flask server:
+4. Set up your Deepseek API key:
+```bash
+# On Windows
+set DEEPSEEK_API_KEY=your_api_key_here
+
+# On macOS/Linux
+export DEEPSEEK_API_KEY=your_api_key_here
+```
+
+5. Run the Flask server:
 ```bash
 python app.py
 ```
@@ -111,7 +119,7 @@ The system uses a retrieval-augmented generation approach:
 2. **Embedding**: Text chunks are embedded using HuggingFace transformers
 3. **Vector Storage**: FAISS is used for efficient vector similarity search
 4. **Retrieval**: Relevant manual sections are retrieved based on query similarity
-5. **Generation**: Deepseek's open-source LLM generates answers based on retrieved context
+5. **Generation**: Deepseek API generates answers based on retrieved context
 
 ## Future Improvements
 
@@ -120,5 +128,4 @@ The system uses a retrieval-augmented generation approach:
 - Implement real-time collaborative analysis
 - Add support for multiple languages
 - Enhance metadata extraction from documents
-- Try different open-source models (Llama 3, Mistral, etc.)
 

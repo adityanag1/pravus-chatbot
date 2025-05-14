@@ -70,6 +70,7 @@ def chat():
 def upload_file():
     """
     Handle file uploads with metadata
+    
     """
     if 'file' not in request.files:
         return jsonify({'error': 'No file part'}), 400
