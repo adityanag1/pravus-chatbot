@@ -21,6 +21,180 @@ app.config['MAX_CONTENT_LENGTH'] = MAX_CONTENT_LENGTH
 doc_processor = DocumentProcessor()
 llm_service = LLMService()
 
+# Check if we have any documents, if not, initialize with sample data
+if not doc_processor.documents:
+    print("No documents found in the database. Initializing with sample data...")
+    try:
+        # Create test directory if it doesn't exist
+        test_dir = os.path.join(os.path.dirname(__file__), 'test_data')
+        os.makedirs(test_dir, exist_ok=True)
+        
+        # Create a sample manual if it doesn't exist
+        sample_file = os.path.join(test_dir, 'sample_manual.txt')
+        if not os.path.exists(sample_file):
+            print("Creating sample manual text file...")
+            with open(sample_file, 'w', encoding='utf-8') as f:
+                f.write("""
+                # Universal Electronic Device Manual
+                
+                ## Introduction
+                This universal guide covers common features and troubleshooting steps for most electronic devices. While specific details may vary by brand and model, these general principles apply to most modern electronics.
+                
+                ## Basic Operations
+                
+                ### Power Operations
+                - **Turning On**: Press and hold the power button for 2-3 seconds until you see the startup screen or indicator light.
+                - **Turning Off**: Press and hold the power button for 3-5 seconds. You may need to confirm shutdown on touchscreen devices.
+                - **Restart/Reset**: If the device is unresponsive, press and hold the power button for 10-15 seconds to force a restart.
+                
+                ### Battery Management
+                - Most rechargeable devices perform best when kept between 20% and 80% charge.
+                - Lithium-ion batteries don't have "memory effect" - it's fine to charge them before they're fully depleted.
+                - If a device won't turn on, connect it to power and wait 5-10 minutes before trying again.
+                - Battery life naturally degrades over time - most batteries maintain optimal performance for 2-3 years.
+                
+                ### Connectivity
+                - **Wi-Fi**: Go to Settings → Network/Wi-Fi, enable Wi-Fi, and select your network.
+                - **Bluetooth**: Go to Settings → Bluetooth, enable Bluetooth, and pair with your device.
+                - If devices won't pair, try turning Bluetooth off and on again on both devices.
+                
+                ## Troubleshooting
+                
+                ### Device Won't Turn On
+                1. Ensure the battery is charged by connecting to power
+                2. Try a different charging cable and power adapter
+                3. Press and hold the power button for 10+ seconds
+                4. Look for physical reset buttons (may require a paperclip)
+                5. Check for visible damage to the charging port
+                
+                ### Device Running Slowly
+                1. Close unused applications running in the background
+                2. Restart the device completely
+                3. Check available storage space - devices need 10-15% free space to operate efficiently
+                4. Remove unnecessary files and applications
+                5. Check for and install system updates
+                
+                ### Overheating Issues
+                1. Remove any case or covering temporarily
+                2. Close demanding applications
+                3. Avoid using the device while charging
+                4. Keep devices out of direct sunlight
+                5. Ensure ventilation areas aren't blocked
+                
+                ### Screen Problems
+                1. Adjust brightness settings
+                2. Clean the screen with appropriate screen cleaner
+                3. Check for and remove screen protectors that may be damaged
+                4. For touchscreen issues, restart the device
+                5. Look for physical damage that may require professional repair
+                
+                ## Maintenance Tips
+                
+                ### Cleaning
+                - Use microfiber cloths for screens and displays
+                - Compressed air can remove dust from ports and openings
+                - Never spray cleaner directly onto a device - apply to cloth first
+                - Isopropyl alcohol (70%+) works well for disinfecting exteriors
+                
+                ### Software Updates
+                - Keep your device updated with the latest software
+                - Updates often contain security patches and performance improvements
+                - Most devices can check for updates in Settings → System → Software Update
+                
+                ### Data Backup
+                - Regularly back up important data to cloud services or external storage
+                - Most smartphones can be set to automatically back up photos and data
+                - Consider a scheduled backup routine for computers and tablets
+                
+                ## General Specifications
+                - **Average Battery Capacities**:
+                  - Smartphones: 3000-5000mAh
+                  - Tablets: 5000-8000mAh
+                  - Laptops: 40-100Wh
+                - **Typical Charging Times**:
+                  - Fast charging: 1-2 hours for full charge
+                  - Standard charging: 2-4 hours for full charge
+                - **Storage Capabilities**:
+                  - Budget devices: 32-64GB
+                  - Mid-range devices: 128-256GB
+                  - Premium devices: 256GB-1TB
+                """)
+        
+        # Create sample metadata
+        sample_metadata = {
+            'brand': 'Sample Brand',
+            'model': 'Sample Model',
+            'product_type': 'Electronic Device',
+            'year': '2023',
+            'language': 'English'
+        }
+        
+        try:
+            # Process the sample file
+            file_id = doc_processor.process_pdf(sample_file, sample_metadata)
+            print(f"Successfully initialized database with sample manual (ID: {file_id})")
+            
+            # Verify documents were loaded
+            if doc_processor.documents:
+                print(f"Successfully loaded {len(doc_processor.documents)} document chunks")
+            else:
+                print("WARNING: Sample initialization completed but no documents were loaded")
+                raise Exception("No documents loaded after processing sample file")
+        except Exception as e:
+            print(f"Error processing sample file: {str(e)}")
+            print("Creating emergency fallback document...")
+            
+            # Create an emergency fallback document directly
+            from langchain.schema import Document
+            
+            fallback_doc = Document(
+                page_content="""
+                # Emergency Electronic Device Guide
+                
+                ## Basic Instructions
+                - Power on: Hold power button for 2-3 seconds
+                - Power off: Hold power button for 5+ seconds
+                - Reset: Hold power button for 10+ seconds
+                
+                ## Common Troubleshooting
+                - Dead battery: Charge for 30 minutes before trying again
+                - Frozen screen: Force restart with power button
+                - Connectivity issues: Toggle airplane mode or restart device
+                """,
+                metadata={
+                    'brand': 'System',
+                    'model': 'Default',
+                    'page': 1,
+                    'file_id': 'emergency',
+                    'filename': 'emergency_guide.txt',
+                    'timestamp': datetime.now().isoformat()
+                }
+            )
+            
+            # Add document directly to the processor
+            doc_processor.documents = [fallback_doc]
+            doc_processor.metadata = {
+                'emergency': {
+                    'brand': 'System',
+                    'model': 'Default',
+                    'filename': 'emergency_guide.txt',
+                    'path': os.path.join(doc_processor.upload_dir, 'emergency_guide.txt'),
+                    'timestamp': datetime.now().isoformat(),
+                    'num_pages': 1,
+                    'num_chunks': 1
+                }
+            }
+            
+            # Try to save this minimal state
+            try:
+                doc_processor._save_state()
+                print("Emergency fallback document created and saved")
+            except Exception as save_error:
+                print(f"Error saving emergency fallback: {str(save_error)}")
+    except Exception as e:
+        print(f"Error initializing sample data: {str(e)}")
+        print(traceback.format_exc())
+
 @app.route('/api/health', methods=['GET'])
 def health_check():
     """
@@ -36,7 +210,8 @@ def health_check():
 @app.route('/api/chat', methods=['POST'])
 def chat():
     """
-    Process a chat message and return a response based on uploaded manuals
+    Process a chat message and return a response based on uploaded manuals.
+    Works even if user hasn't explicitly uploaded a manual.
     """
     data = request.json
     
@@ -47,19 +222,44 @@ def chat():
     brand = data.get('brand')
     model = data.get('model')
     
-    # Search for relevant context in the uploaded manuals
-    context_docs = doc_processor.similarity_search(
-        query=user_message,
-        brand=brand,
-        model=model
-    )
+    # For general greetings and basic questions, provide helpful responses
+    # without requiring manual context
+    lower_msg = user_message.lower()
+    if any(greeting in lower_msg for greeting in ['hello', 'hi ', 'hey', 'greetings']):
+        return jsonify({
+            'response': "Hello! I'm Pravus, your electronic manuals assistant. I can help answer questions about electronic devices. You can ask me specific questions like 'How do I turn on the device?' or 'What does this error message mean?'",
+            'sources': [],
+            'timestamp': time.time()
+        })
     
-    # Generate a response using the LLM
+    if any(help_query in lower_msg for help_query in ['what can you do', 'what can you help with', 'how can you help']):
+        return jsonify({
+            'response': "I can help you with information about electronic devices and manuals. I can answer questions about device setup, troubleshooting, specifications, and general usage. For the best results, try asking specific questions about electronic devices or upload your own manual for personalized assistance.",
+            'sources': [],
+            'timestamp': time.time()
+        })
+    
+    # Even if no documents in vector store, we should still try to provide a helpful response
+    # using the LLM API directly, rather than returning an error
+    have_documents = len(doc_processor.documents) > 0
+    
+    # Search for relevant context in all uploaded manuals if we have any
+    context_docs = []
+    if have_documents:
+        context_docs = doc_processor.similarity_search(
+            query=user_message,
+            brand=brand,
+            model=model
+        )
+    
+    # Generate a response using the LLM, even if we don't have specific manual context
+    # This allows the model to answer generic questions from its own knowledge
     response_data = llm_service.generate_response(
         question=user_message,
         context_docs=context_docs,
         brand=brand,
-        model=model
+        model=model,
+        use_fallback=not have_documents
     )
     
     # Add timestamp to the response

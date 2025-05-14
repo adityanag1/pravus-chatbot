@@ -138,6 +138,12 @@ class LLMService:
             api_base=DEEPSEEK_API_BASE
         )
         
+        # Log warning if API key is missing
+        if not DEEPSEEK_API_KEY:
+            print("WARNING: DEEPSEEK_API_KEY is not set in environment variables.")
+            print("The system will operate in fallback mode with limited capabilities.")
+            print("To use the full capabilities, please set the DEEPSEEK_API_KEY environment variable.")
+        
         # Create prompt templates
         self.qa_template = self._create_qa_template()
     
@@ -146,11 +152,26 @@ class LLMService:
         template = """You are Pravus, an AI assistant specialized in electronic manuals and technical documentation.
 
 Your task is to answer the user's question based on the provided context from technical manuals.
-If the answer is not in the context, say that you don't have enough information on that topic and suggest what manual might have that information.
-Be specific, concise, and only include information that is supported by the context.
+If the answer is not in the context but you have general knowledge that could help, provide a helpful response based on common electronic device principles.
+Be specific, concise, and only include information that is supported by the context or general knowledge about electronics.
 
 CONTEXT:
 {context}
+
+USER QUESTION: {question}
+
+Your answer:"""
+        
+        prompt = PromptTemplate.from_template(template)
+        return LLMChain(llm=self.llm, prompt=prompt)
+    
+    def _create_direct_template(self) -> PromptTemplate:
+        """Create a direct question template for when no manual context is available."""
+        template = """You are Pravus, an AI assistant specialized in electronic devices and technical documentation.
+
+Answer the user's question about electronic devices based on your general knowledge.
+If you don't know the specific answer, provide helpful general guidance about similar devices or common electronic principles.
+Be specific, concise, and practical in your advice.
 
 USER QUESTION: {question}
 
@@ -164,7 +185,8 @@ Your answer:"""
         question: str, 
         context_docs: List[Document],
         brand: Optional[str] = None,
-        model: Optional[str] = None
+        model: Optional[str] = None,
+        use_fallback: bool = False
     ) -> Dict:
         """
         Generate a response to a question using context documents.
@@ -174,6 +196,7 @@ Your answer:"""
             context_docs: List of context documents from vector search
             brand: Optional brand name to include in response
             model: Optional model name to include in response
+            use_fallback: Whether to use direct LLM query when no documents are available
             
         Returns:
             Dict containing the generated response and metadata
@@ -184,20 +207,47 @@ Your answer:"""
             for doc in context_docs
         ])
         
-        # If no context is available
+        # If no context is available but we have a fallback mechanism
         if not context_text:
-            response = "I don't have enough information to answer that question. Please upload a relevant manual."
-            if brand:
-                response += f" I don't have any manuals for {brand}"
-                if model:
-                    response += f" {model}"
-                response += "."
-            
-            return {
-                "response": response,
-                "sources": [],
-                "timestamp": None
-            }
+            # If we're in fallback mode, directly query the LLM without context
+            if use_fallback:
+                try:
+                    # Create the direct template if it doesn't exist yet
+                    if not hasattr(self, 'direct_template'):
+                        self.direct_template = self._create_direct_template()
+                    
+                    # Generate response using direct template
+                    result = self.direct_template.run(question=question)
+                    
+                    return {
+                        "response": result,
+                        "sources": [],
+                        "timestamp": None
+                    }
+                except Exception as e:
+                    print(f"Error generating direct response: {str(e)}")
+                    return {
+                        "response": "I encountered an error processing your request. I can help with electronic device questions - try asking about common troubleshooting steps or device operations.",
+                        "sources": [],
+                        "timestamp": None
+                    }
+            else:
+                # Traditional "no context" response
+                response = "I don't have enough information to answer that question."
+                
+                if brand and model:
+                    response += f" I don't have any manuals for {brand} {model}."
+                elif brand:
+                    response += f" I don't have any manuals for {brand}."
+                elif not context_docs:
+                    # If no docs at all, suggest uploading a manual
+                    response += " You can upload relevant manuals to get better answers."
+                
+                return {
+                    "response": response,
+                    "sources": [],
+                    "timestamp": None
+                }
         
         try:
             # Generate response

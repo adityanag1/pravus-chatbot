@@ -114,7 +114,11 @@ interface Message {
 // Main component
 const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) => {
   const [messages, setMessages] = useState<Message[]>([
-    { id: 1, text: 'Hello! I am Pravus, your electronic manuals assistant. How can I help you today?', sender: 'bot' }
+    { 
+      id: 1, 
+      text: 'Hello! I am Pravus, your electronic manuals assistant. I can help you with questions about electronic devices, troubleshooting, and general tech support. Try asking me something like "How do I fix a device that won\'t turn on?" or "What\'s the best way to clean a screen?" You can also upload specific device manuals for more personalized help!', 
+      sender: 'bot' 
+    }
   ]);
   const [inputValue, setInputValue] = useState('');
   const [isUploading, setIsUploading] = useState(false);
@@ -343,7 +347,11 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
   // Reset chat function
   const handleResetChat = async () => {
     setMessages([
-      { id: 1, text: 'Hello! I am Pravus, your electronic manuals assistant. How can I help you today?', sender: 'bot' }
+      { 
+        id: 1, 
+        text: 'Hello! I am Pravus, your electronic manuals assistant. I can help you with questions about electronic devices, troubleshooting, and general tech support. Try asking me something like "How do I fix a device that won\'t turn on?" or "What\'s the best way to clean a screen?" You can also upload specific device manuals for more personalized help!', 
+        sender: 'bot' 
+      }
     ]);
     
     // Delete all files
