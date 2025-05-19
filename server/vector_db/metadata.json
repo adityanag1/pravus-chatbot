@@ -22,5 +22,17 @@
     "end_idx": 102,
     "is_deleted": true,
     "deletion_timestamp": "2025-05-20T00:24:10.379122"
+  },
+  "f9ccedff459c10b7cd3c0a207f5e94f1": {
+    "filename": "top_loading_washing_machine.pdf",
+    "brand": "Unknown",
+    "model": "Unknown",
+    "timestamp": "2025-05-20T00:29:11.542009",
+    "num_pages": 20,
+    "num_chunks": 74,
+    "start_idx": 102,
+    "end_idx": 176,
+    "is_deleted": true,
+    "deletion_timestamp": "2025-05-20T00:30:13.880024"
   }
 }

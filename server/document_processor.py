@@ -373,7 +373,8 @@ class DocumentProcessor:
         query: str, 
         brand: Optional[str] = None,
         model: Optional[str] = None,
-        k: int = 4
+        k: int = 4,
+        include_deleted: bool = False
     ) -> List[Document]:
         """
         Search for similar documents to the query.
@@ -383,6 +384,7 @@ class DocumentProcessor:
             brand: Optional filter for specific brand
             model: Optional filter for specific model
             k: Number of results to return
+            include_deleted: Whether to include documents marked as deleted
             
         Returns:
             docs: List of Documents similar to the query
@@ -393,27 +395,36 @@ class DocumentProcessor:
         # Embed the query
         query_embedding = self.embeddings.embed_query(query)
         
-        # Search the index
+        # Search the index - get more results for filtering
+        search_k = min(k * 4, len(self.documents))  # Increase search scope
         D, I = self.index.search(
             np.array([query_embedding], dtype=np.float32), 
-            k=min(k * 2, len(self.documents))  # Get more results than needed for filtering
+            k=search_k
         )
         
         # Get the documents for the indices
         docs = [self.documents[i] for i in I[0] if i < len(self.documents)]
         
-        # Filter by brand, model, and deletion status
+        # Filter documents based on criteria
         filtered_docs = []
         for doc in docs:
             file_id = doc.metadata.get('file_id')
-            # Skip if the document is marked as deleted and we're not in a special search mode
-            if file_id and self.metadata.get(file_id, {}).get('is_deleted', False):
+            
+            # Handle deletion status
+            if not include_deleted and file_id and self.metadata.get(file_id, {}).get('is_deleted', False):
                 continue
+                
+            # Apply brand/model filters if provided
             if brand and doc.metadata.get('brand') != brand:
                 continue
             if model and doc.metadata.get('model') != model:
                 continue
+                
             filtered_docs.append(doc)
+            
+            # Break early if we have enough results
+            if len(filtered_docs) >= k:
+                break
         
         # Return the top k results
         return filtered_docs[:k]

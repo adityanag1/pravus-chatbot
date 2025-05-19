@@ -42,7 +42,7 @@ def health_check():
 def chat():
     """
     Process a chat message and return a response based on uploaded manuals.
-    Works even if user hasn't explicitly uploaded a manual.
+    When no specific manuals are selected, uses all available knowledge.
     """
     data = request.json
     
@@ -54,23 +54,24 @@ def chat():
     model = data.get('model')
     
     # For general greetings and basic questions, provide helpful responses
-    # without requiring manual context
     lower_msg = user_message.lower()
     if any(greeting in lower_msg for greeting in ['hello', 'hi ', 'hey', 'greetings']):
         return jsonify({
-            'response': "Hello! I'm Pravus, your electronic manuals assistant. I can help answer questions about electronic devices. You can upload specific device manuals for personalized answers, or ask general questions about electronics.",
+            'response': "Hello! I'm Pravus, your electronic manuals assistant. I can help answer questions about electronic devices. I have access to a knowledge base of manuals and can provide specific assistance based on available information.",
             'sources': [],
             'timestamp': time.time()
         })
     
     if any(help_query in lower_msg for help_query in ['what can you do', 'what can you help with', 'how can you help']):
-        has_manuals = len(doc_processor.documents) > 0
+        total_docs = len(doc_processor.documents)
+        active_manuals = len([m for m in doc_processor.metadata.values() if not m.get('is_deleted', False)])
+        
         base_response = "I can help you with information about electronic devices and manuals. I can answer questions about device setup, troubleshooting, specifications, and general usage."
         
-        if has_manuals:
-            additional_info = f" I currently have {len(doc_processor.metadata)} manuals in my database that I can reference to answer specific questions."
+        if total_docs > 0:
+            additional_info = f" I have access to information from {active_manuals} active manuals and a knowledge base of previously processed documents that I can reference to answer your questions."
         else:
-            additional_info = " Please upload one or more manuals using the upload button for more specific assistance with your devices."
+            additional_info = " You can upload manuals for more specific assistance with your devices."
             
         return jsonify({
             'response': base_response + additional_info,
@@ -81,22 +82,25 @@ def chat():
     # Check if we have any documents in the vector store
     have_documents = len(doc_processor.documents) > 0
     
-    # If asking about a specific document but none are uploaded
-    if not have_documents and any(doc_term in lower_msg for doc_term in ['manual', 'guide', 'document', 'instruction']):
+    if not have_documents:
         return jsonify({
-            'response': "I don't have any manuals in my database yet. You can upload one or more manuals using the upload button, and I'll be able to provide specific assistance. In the meantime, I can try to help with general questions about electronic devices.",
+            'response': "I don't have any documents in my knowledge base yet. Please upload some manuals so I can provide better assistance.",
             'sources': [],
             'timestamp': time.time()
         })
     
-    # Search for relevant context in all uploaded manuals if we have any
-    context_docs = []
-    if have_documents:
-        context_docs = doc_processor.similarity_search(
-            query=user_message,
-            brand=brand,
-            model=model
-        )
+    # If brand/model are specified, only search in those documents
+    # Otherwise, search across all documents including deleted ones
+    include_deleted = not (brand or model)
+    
+    # Search for relevant context
+    context_docs = doc_processor.similarity_search(
+        query=user_message,
+        brand=brand,
+        model=model,
+        k=4,
+        include_deleted=include_deleted
+    )
     
     # Generate a response using the LLM
     response_data = llm_service.generate_response(
@@ -104,7 +108,7 @@ def chat():
         context_docs=context_docs,
         brand=brand,
         model=model,
-        use_fallback=not have_documents
+        use_fallback=False  # Never use fallback if we have documents
     )
     
     # Add timestamp to the response
