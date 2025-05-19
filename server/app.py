@@ -68,9 +68,9 @@ def chat():
         base_response = "I can help you with information about electronic devices and manuals. I can answer questions about device setup, troubleshooting, specifications, and general usage."
         
         if has_manuals:
-            additional_info = " I have some manuals in my database that I can reference to answer specific questions."
+            additional_info = f" I currently have {len(doc_processor.metadata)} manuals in my database that I can reference to answer specific questions."
         else:
-            additional_info = " Please upload a manual for more specific assistance with your device."
+            additional_info = " Please upload one or more manuals using the upload button for more specific assistance with your devices."
             
         return jsonify({
             'response': base_response + additional_info,
@@ -78,14 +78,13 @@ def chat():
             'timestamp': time.time()
         })
     
-    # Even if no documents in vector store, we should still try to provide a helpful response
-    # using the LLM API directly, rather than returning an error
+    # Check if we have any documents in the vector store
     have_documents = len(doc_processor.documents) > 0
     
     # If asking about a specific document but none are uploaded
     if not have_documents and any(doc_term in lower_msg for doc_term in ['manual', 'guide', 'document', 'instruction']):
         return jsonify({
-            'response': "I don't have any manuals in my database yet. Please upload a manual for your device so I can provide specific assistance. In the meantime, I can try to help with general questions about electronic devices.",
+            'response': "I don't have any manuals in my database yet. You can upload one or more manuals using the upload button, and I'll be able to provide specific assistance. In the meantime, I can try to help with general questions about electronic devices.",
             'sources': [],
             'timestamp': time.time()
         })
@@ -99,8 +98,7 @@ def chat():
             model=model
         )
     
-    # Generate a response using the LLM, even if we don't have specific manual context
-    # This allows the model to answer generic questions from its own knowledge
+    # Generate a response using the LLM
     response_data = llm_service.generate_response(
         question=user_message,
         context_docs=context_docs,
@@ -185,6 +183,85 @@ def upload_file():
             'error': f'Server error: {str(e)}'
         }), 500
 
+@app.route('/api/upload/bulk', methods=['POST'])
+def upload_bulk_files():
+    """
+    Handle multiple file uploads with metadata
+    """
+    try:
+        if 'files[]' not in request.files:
+            print("Error: No files part in request")
+            return jsonify({'error': 'No files part'}), 400
+        
+        files = request.files.getlist('files[]')
+        
+        if not files or all(file.filename == '' for file in files):
+            print("Error: No selected files")
+            return jsonify({'error': 'No selected files'}), 400
+        
+        results = []
+        errors = []
+        
+        for file in files:
+            try:
+                # Get metadata from form fields - each file can have its own metadata
+                # with format: field_name_fileindex (e.g., brand_0, model_0)
+                file_index = files.index(file)
+                metadata = {}
+                for field in MANUAL_FIELDS:
+                    field_key = f"{field}_{file_index}"
+                    if field_key in request.form:
+                        metadata[field] = request.form[field_key]
+                
+                # Save file to a temporary location
+                filename = secure_filename(file.filename)
+                temp_dir = tempfile.mkdtemp()
+                temp_path = os.path.join(temp_dir, filename)
+                file.save(temp_path)
+                
+                # Process the PDF and add to vector store
+                file_id = doc_processor.process_pdf(temp_path, metadata)
+                
+                # Get the stored metadata
+                file_metadata = doc_processor.metadata[file_id]
+                
+                results.append({
+                    'success': True,
+                    'file_id': file_id,
+                    'filename': file_metadata['filename'],
+                    'brand': file_metadata.get('brand', 'Unknown'),
+                    'model': file_metadata.get('model', 'Unknown'),
+                    'timestamp': file_metadata['timestamp']
+                })
+                
+                # Clean up temporary file
+                if os.path.exists(temp_path):
+                    os.remove(temp_path)
+                if os.path.exists(temp_dir):
+                    os.rmdir(temp_dir)
+                    
+            except Exception as e:
+                print(f"Error processing file {file.filename}: {str(e)}")
+                print(traceback.format_exc())
+                errors.append({
+                    'filename': file.filename,
+                    'error': str(e)
+                })
+        
+        return jsonify({
+            'success': True,
+            'processed_files': results,
+            'errors': errors,
+            'message': f'Successfully processed {len(results)} files, {len(errors)} errors'
+        })
+        
+    except Exception as e:
+        print(f"Unexpected error in upload_bulk_files: {str(e)}")
+        print(traceback.format_exc())
+        return jsonify({
+            'error': f'Server error: {str(e)}'
+        }), 500
+
 @app.route('/api/files', methods=['GET'])
 def get_files():
     """
@@ -210,7 +287,7 @@ def get_files():
 @app.route('/api/files/<file_id>', methods=['DELETE'])
 def delete_file(file_id):
     """
-    Delete a file by ID
+    Mark a file as deleted (hide from UI but keep embeddings)
     """
     # Check if the file exists
     if file_id not in doc_processor.metadata:
@@ -218,17 +295,17 @@ def delete_file(file_id):
     
     filename = doc_processor.metadata[file_id]['filename']
     
-    # Delete the file and its embeddings
+    # Mark the file as deleted
     success = doc_processor.delete_document(file_id)
     
     if success:
         return jsonify({
             'success': True,
-            'message': f'Successfully deleted {filename}'
+            'message': f'Successfully removed {filename} from view'
         })
     else:
         return jsonify({
-            'error': f'Failed to delete {filename}'
+            'error': f'Failed to remove {filename} from view'
         }), 500
 
 @app.route('/api/brands', methods=['GET'])

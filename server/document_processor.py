@@ -133,107 +133,30 @@ class DocumentProcessor:
         # Initialize embedding model with simple TF-IDF embeddings
         self.embeddings = SimpleEmbeddings()
         
-        # First try to load any saved embeddings
-        self._load_embeddings()
-        
-        # Load index if it exists
+        # Load index if it exists, or create a new one
         print("Loading FAISS index...")
         self.index = self._load_index()
+        if self.index is None:
+            print("Creating new FAISS index...")
+            self.index = faiss.IndexFlatL2(768)  # Initialize with correct dimensions
         
         # Load documents and metadata
         print("Loading documents and metadata...")
-        self.documents = self._load_documents()
-        self.metadata = self._load_metadata()
+        self.documents = self._load_documents() or []
+        self.metadata = self._load_metadata() or {}
         
-        # Verify document loading - if for some reason we have no documents
-        # but we have metadata, try to recreate documents
-        if not self.documents and self.metadata:
-            print("Warning: No documents loaded but metadata exists. Attempting recovery...")
-            self._attempt_document_recovery()
-        
-        # Fit embeddings on existing documents if available
-        if self.documents and not self.embeddings.fitted:
+        # Only fit embeddings if we have actual documents
+        if self.documents:
             print(f"Fitting embeddings on {len(self.documents)} existing documents")
             texts = [doc.page_content for doc in self.documents]
             try:
                 self.embeddings.fit(texts)
-                # Make sure to save the fitted embeddings
                 self._save_embeddings()
             except Exception as e:
                 print(f"Warning: Failed to fit embeddings on existing documents: {str(e)}")
-                # Create a fallback embedding model
                 self.embeddings = SimpleEmbeddings()
-                self.embeddings.fit(["dummy initialization document"])
-                self._save_embeddings()
         
         print(f"DocumentProcessor initialization complete with {len(self.documents)} documents.")
-    
-    def _attempt_document_recovery(self):
-        """Try to reconstruct documents from metadata if documents are missing."""
-        try:
-            # Create a basic dummy document for each manual in metadata
-            for file_id, data in self.metadata.items():
-                # Create a basic document with metadata
-                doc = Document(
-                    page_content="This is a recovered document placeholder. The original content could not be loaded.",
-                    metadata={
-                        'brand': data.get('brand', 'Unknown'),
-                        'model': data.get('model', 'Unknown'),
-                        'page': 1,
-                        'file_id': file_id,
-                        'filename': data.get('filename', 'Unknown'),
-                        'timestamp': data.get('timestamp', datetime.now().isoformat())
-                    }
-                )
-                self.documents.append(doc)
-            
-            # Save the reconstructed documents
-            self._save_documents()
-            
-            # Re-fit embeddings on the placeholder documents
-            if self.documents:
-                texts = [doc.page_content for doc in self.documents]
-                self.embeddings.fit(texts)
-                
-                # Rebuild the index
-                dimension = 768
-                self.index = faiss.IndexFlatL2(dimension)
-                embeddings = self.embeddings.embed_documents(texts)
-                self.index.add(np.array(embeddings, dtype=np.float32))
-                
-                # Save everything
-                self._save_state()
-                
-                print(f"Recovery created {len(self.documents)} placeholder documents")
-            
-        except Exception as e:
-            print(f"Error during document recovery: {str(e)}")
-            # If recovery fails, create an absolute minimum document
-            default_doc = Document(
-                page_content="This is a default document for system initialization.",
-                metadata={
-                    'brand': 'System',
-                    'model': 'Default',
-                    'page': 1,
-                    'file_id': 'default',
-                    'filename': 'default.txt',
-                    'timestamp': datetime.now().isoformat()
-                }
-            )
-            self.documents = [default_doc]
-            self.metadata = {
-                'default': {
-                    'brand': 'System',
-                    'model': 'Default',
-                    'filename': 'default.txt',
-                    'timestamp': datetime.now().isoformat(),
-                    'num_pages': 1,
-                    'num_chunks': 1
-                }
-            }
-            
-            # Save this minimal state
-            self._save_state()
     
     def _load_index(self):
         """Load FAISS index if it exists, otherwise create a new one."""
@@ -338,158 +261,75 @@ class DocumentProcessor:
         print("All state saved successfully")
     
     def process_pdf(self, file_path: str, metadata: Dict) -> str:
-        """
-        Process a document file: extract text, chunk it, embed it, and add to vector store.
-        Supports PDF and text files.
-        
-        Args:
-            file_path: Path to the document file
-            metadata: Dictionary with metadata about the manual
-            
-        Returns:
-            file_id: Unique ID for the processed file
-        """
-        print(f"Starting to process file: {file_path}")
-        
+        """Process a PDF file and add it to the vector store."""
         try:
-            # Check if file exists
-            if not os.path.exists(file_path):
-                raise FileNotFoundError(f"File not found: {file_path}")
-                
-            # Generate a unique file ID based on content and timestamp
+            # Generate a unique file ID
             file_id = self._generate_file_id(file_path)
             
-            # Save file to uploads directory
-            filename = os.path.basename(file_path)
-            new_path = os.path.join(self.upload_dir, f"{file_id}_{filename}")
-            shutil.copy2(file_path, new_path)
+            # Load and process the PDF
+            loader = PyPDFLoader(file_path)
+            pages = loader.load()
             
-            print(f"File saved to: {new_path}")
+            if not pages:
+                raise ValueError("No content found in PDF")
             
-            # Extract text from file based on extension
-            try:
-                file_extension = os.path.splitext(file_path)[1].lower()
-                
-                if file_extension == '.pdf':
-                    print("Loading PDF with PyPDFLoader...")
-                    loader = PyPDFLoader(file_path)
-                elif file_extension in ['.txt', '.md', '.text', '']:
-                    print("Loading text file with TextLoader...")
-                    loader = TextLoader(file_path, encoding='utf-8')
-                else:
-                    # Default to text loader for unknown types
-                    print(f"Unknown file extension '{file_extension}', using TextLoader...")
-                    loader = TextLoader(file_path, encoding='utf-8')
-                
-                pages = loader.load()
-                print(f"Successfully loaded {len(pages)} pages from file")
-                
-                if len(pages) == 0:
-                    print("Warning: Document appears to be empty, creating a dummy page")
-                    # Create a dummy page if document is empty
-                    pages = [Document(
-                        page_content="This document appears to be empty or could not be parsed properly.",
-                        metadata={"page": 1}
-                    )]
-            except Exception as e:
-                print(f"Error loading file: {str(e)}")
-                # Create a fallback document with generic content
-                print("Creating fallback document due to loading error")
-                pages = [Document(
-                    page_content="""
-                    # Basic Electronic Device Instructions
-                    
-                    ## Power Operations
-                    - To turn on: Press and hold power button for 2-3 seconds
-                    - To turn off: Press and hold power button for 5 seconds
-                    - To restart: Press and hold power button for 10 seconds
-                    
-                    ## Troubleshooting
-                    - If device doesn't power on, connect charger and wait 5 minutes
-                    - For frozen screens, try a forced restart
-                    - Check battery levels regularly
-                    """,
-                    metadata={"page": 1}
-                )]
-            
-            # Add page numbers to metadata
-            for i, page in enumerate(pages):
-                page.metadata.update(metadata)
-                page.metadata['page'] = i + 1
-                page.metadata['file_id'] = file_id
-                page.metadata['filename'] = filename
-                page.metadata['timestamp'] = datetime.now().isoformat()
-            
-            # Chunk documents
-            print("Chunking documents...")
+            # Split into chunks
             text_splitter = RecursiveCharacterTextSplitter(
                 chunk_size=DEFAULT_CHUNK_SIZE,
                 chunk_overlap=DEFAULT_CHUNK_OVERLAP
             )
-            chunks = text_splitter.split_documents(pages)
-            print(f"Created {len(chunks)} chunks from {len(pages)} pages")
             
-            if len(chunks) == 0:
-                print("Warning: No chunks created, creating a fallback chunk")
-                chunks = [Document(
-                    page_content="No readable text was extracted from this document.",
-                    metadata={
-                        **metadata,
-                        'page': 1,
+            # Process each page and maintain metadata
+            all_chunks = []
+            for i, page in enumerate(pages):
+                chunks = text_splitter.split_documents([page])
+                for chunk in chunks:
+                    # Update chunk metadata
+                    chunk.metadata.update({
                         'file_id': file_id,
-                        'filename': filename,
+                        'page': i + 1,
+                        'filename': os.path.basename(file_path),
+                        'brand': metadata.get('brand', 'Unknown'),
+                        'model': metadata.get('model', 'Unknown'),
                         'timestamp': datetime.now().isoformat()
-                    }
-                )]
+                    })
+                    all_chunks.append(chunk)
             
-            # Create embeddings and add to index
-            print("Creating embeddings...")
-            chunk_texts = [chunk.page_content for chunk in chunks]
-            try:
-                embeddings = self.embeddings.embed_documents(chunk_texts)
-                print(f"Successfully created embeddings with shape: {embeddings.shape}")
-                
-                # Add to FAISS index
-                print("Adding vectors to FAISS index...")
-                self.index.add(np.array(embeddings, dtype=np.float32))
-                print("Vectors added to index successfully")
-            except Exception as e:
-                print(f"Error creating embeddings: {str(e)}")
-                raise
+            # Get embeddings for all chunks at once
+            texts = [chunk.page_content for chunk in all_chunks]
+            embeddings = self.embeddings.embed_documents(texts)
             
-            # Add to documents list
-            self.documents.extend(chunks)
+            # Add to FAISS index
+            self.index.add(np.array(embeddings).astype('float32'))
             
-            # Update metadata store
+            # Update documents and metadata
+            start_idx = len(self.documents)
+            self.documents.extend(all_chunks)
+            
+            # Store metadata
             self.metadata[file_id] = {
-                **metadata,
-                'filename': filename,
-                'path': new_path,
+                'filename': os.path.basename(file_path),
+                'brand': metadata.get('brand', 'Unknown'),
+                'model': metadata.get('model', 'Unknown'),
                 'timestamp': datetime.now().isoformat(),
                 'num_pages': len(pages),
-                'num_chunks': len(chunks)
+                'num_chunks': len(all_chunks),
+                'start_idx': start_idx,
+                'end_idx': start_idx + len(all_chunks)
             }
             
-            # Save everything to disk using the consolidated method
+            # Save state
             self._save_state()
-            print("Document processing complete!")
             
             return file_id
             
         except Exception as e:
-            print(f"Error in process_pdf: {str(e)}")
-            import traceback
-            print(traceback.format_exc())
+            print(f"Error processing PDF: {str(e)}")
             raise
     
     def delete_document(self, file_id: str) -> bool:
         """
-        Delete a document and its embeddings from the system.
-        
-        This is a simplified implementation. In a production system,
-        you'd need to track which embeddings belong to which file
-        to selectively remove them from the index. Here we just rebuild
-        the entire index.
+        Mark a document as deleted in the UI while keeping its embeddings for future reference.
         
         Args:
             file_id: Unique ID of the file to delete
@@ -500,34 +340,33 @@ class DocumentProcessor:
         if file_id not in self.metadata:
             return False
         
-        # Get file path and delete it
-        file_path = self.metadata[file_id]['path']
-        if os.path.exists(file_path):
-            os.remove(file_path)
-        
-        # Remove from metadata
-        del self.metadata[file_id]
-        
-        # Filter out documents for this file
-        self.documents = [
-            doc for doc in self.documents
-            if doc.metadata.get('file_id') != file_id
+        try:
+            # Instead of deleting, mark the document as hidden/deleted
+            self.metadata[file_id]['is_deleted'] = True
+            self.metadata[file_id]['deletion_timestamp'] = datetime.now().isoformat()
+            
+            # Save metadata state
+            self._save_metadata()
+            
+            return True
+            
+        except Exception as e:
+            print(f"Error marking document as deleted: {str(e)}")
+            return False
+    
+    def get_all_manuals(self) -> List[Dict]:
+        """Get metadata for all non-deleted manuals in the system."""
+        return [
+            {
+                'file_id': file_id,
+                'filename': data['filename'],
+                'brand': data.get('brand', 'Unknown'),
+                'model': data.get('model', 'Unknown'),
+                'timestamp': data['timestamp']
+            }
+            for file_id, data in self.metadata.items()
+            if not data.get('is_deleted', False)  # Only return non-deleted files
         ]
-        
-        # Rebuild the index
-        dimension = 768
-        self.index = faiss.IndexFlatL2(dimension)
-        
-        # Re-fit embeddings on remaining documents
-        chunk_texts = [doc.page_content for doc in self.documents]
-        if chunk_texts:
-            embeddings = self.embeddings.embed_documents(chunk_texts)
-            self.index.add(np.array(embeddings, dtype=np.float32))
-        
-        # Save all state to disk
-        self._save_state()
-        
-        return True
     
     def similarity_search(
         self, 
@@ -563,32 +402,21 @@ class DocumentProcessor:
         # Get the documents for the indices
         docs = [self.documents[i] for i in I[0] if i < len(self.documents)]
         
-        # Filter by brand and model if provided
-        if brand or model:
-            filtered_docs = []
-            for doc in docs:
-                if brand and doc.metadata.get('brand') != brand:
-                    continue
-                if model and doc.metadata.get('model') != model:
-                    continue
-                filtered_docs.append(doc)
-            docs = filtered_docs
+        # Filter by brand, model, and deletion status
+        filtered_docs = []
+        for doc in docs:
+            file_id = doc.metadata.get('file_id')
+            # Skip if the document is marked as deleted and we're not in a special search mode
+            if file_id and self.metadata.get(file_id, {}).get('is_deleted', False):
+                continue
+            if brand and doc.metadata.get('brand') != brand:
+                continue
+            if model and doc.metadata.get('model') != model:
+                continue
+            filtered_docs.append(doc)
         
         # Return the top k results
-        return docs[:k]
-    
-    def get_all_manuals(self) -> List[Dict]:
-        """Get metadata for all manuals in the system."""
-        return [
-            {
-                'file_id': file_id,
-                'filename': data['filename'],
-                'brand': data.get('brand', 'Unknown'),
-                'model': data.get('model', 'Unknown'),
-                'timestamp': data['timestamp']
-            }
-            for file_id, data in self.metadata.items()
-        ]
+        return filtered_docs[:k]
     
     def _generate_file_id(self, file_path: str) -> str:
         """Generate a unique ID for a file based on content and timestamp."""

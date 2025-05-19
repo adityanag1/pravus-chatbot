@@ -1,12 +1,26 @@
 {
-  "57a346db8dc0a399c44edf4ef6127e45": {
+  "b79b54fe12ed9eef3ae74855eed73701": {
+    "filename": "439ea3ac83224cd0bce4ad2700d6f2fa.pdf",
     "brand": "Unknown",
     "model": "Unknown",
-    "language": "English",
-    "filename": "small.pdf",
-    "path": "./uploads\\57a346db8dc0a399c44edf4ef6127e45_small.pdf",
-    "timestamp": "2025-05-14T12:44:45.069082",
-    "num_pages": 5,
-    "num_chunks": 16
+    "timestamp": "2025-05-20T00:18:14.404906",
+    "num_pages": 26,
+    "num_chunks": 51,
+    "start_idx": 0,
+    "end_idx": 51,
+    "is_deleted": true,
+    "deletion_timestamp": "2025-05-20T00:22:31.458075"
+  },
+  "50e8a7f301a5dfb695b5f0d5a14f3f07": {
+    "filename": "439ea3ac83224cd0bce4ad2700d6f2fa.pdf",
+    "brand": "Unknown",
+    "model": "Unknown",
+    "timestamp": "2025-05-20T00:23:01.194508",
+    "num_pages": 26,
+    "num_chunks": 51,
+    "start_idx": 51,
+    "end_idx": 102,
+    "is_deleted": true,
+    "deletion_timestamp": "2025-05-20T00:24:10.379122"
   }
 }
