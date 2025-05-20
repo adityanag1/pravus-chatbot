@@ -463,7 +463,8 @@
       "timestamp": "2025-05-21T00:04:44.357314",
       "is_start_of_page": true,
       "is_end_of_page": false,
-      "next_chunk_preview": ".Unplug from the mains power source. If the machine has been in use, leave for 1 to 2 hours before c"
+      "next_chunk_preview": ".Unplug from the mains power source. If the machine has been in use, leave for 1 to 2 hours before c",
+      "context_after": ".Unplug from the mains power source. If the machine has been in use, leave for 1 to 2 hours before c"
     }
   },
   {
@@ -480,7 +481,8 @@
       "timestamp": "2025-05-21T00:04:44.357314",
       "is_start_of_page": false,
       "is_end_of_page": true,
-      "prev_chunk_preview": " cleaning to allow the machine to cool completely. Dust may accumulate on the surface of the machine"
+      "prev_chunk_preview": " cleaning to allow the machine to cool completely. Dust may accumulate on the surface of the machine",
+      "context_before": " cleaning to allow the machine to cool completely. Dust may accumulate on the surface of the machine"
     }
   },
   {
@@ -583,7 +585,8 @@
       "timestamp": "2025-05-21T00:04:44.357314",
       "is_start_of_page": true,
       "is_end_of_page": false,
-      "next_chunk_preview": ". • The machine will not operate in heating mode unless the target temperature is above the roo m te"
+      "next_chunk_preview": ". • The machine will not operate in heating mode unless the target temperature is above the roo m te",
+      "context_after": ". • The machine will not operate in heating mode unless the target temperature is above the roo m te"
     }
   },
   {
@@ -1443,7 +1446,8 @@
       "timestamp": "2025-05-21T00:05:38.105470",
       "is_start_of_page": true,
       "is_end_of_page": false,
-      "next_chunk_preview": ".Unplug from the mains power source. If the machine has been in use, leave for 1 to 2 hours before c"
+      "next_chunk_preview": ".Unplug from the mains power source. If the machine has been in use, leave for 1 to 2 hours before c",
+      "context_after": ".Unplug from the mains power source. If the machine has been in use, leave for 1 to 2 hours before c"
     }
   },
   {
@@ -1460,7 +1464,8 @@
       "timestamp": "2025-05-21T00:05:38.105470",
       "is_start_of_page": false,
       "is_end_of_page": true,
-      "prev_chunk_preview": " cleaning to allow the machine to cool completely. Dust may accumulate on the surface of the machine"
+      "prev_chunk_preview": " cleaning to allow the machine to cool completely. Dust may accumulate on the surface of the machine",
+      "context_before": " cleaning to allow the machine to cool completely. Dust may accumulate on the surface of the machine"
     }
   },
   {
@@ -1561,7 +1566,8 @@
       "timestamp": "2025-05-21T00:05:38.106468",
       "is_start_of_page": true,
       "is_end_of_page": false,
-      "next_chunk_preview": ". • The machine will not operate in heating mode unless the target temperature is above the roo m te"
+      "next_chunk_preview": ". • The machine will not operate in heating mode unless the target temperature is above the roo m te",
+      "context_after": ". • The machine will not operate in heating mode unless the target temperature is above the roo m te"
     }
   },
   {
