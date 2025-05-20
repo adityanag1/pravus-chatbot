@@ -151,9 +151,25 @@ class LLMService:
         """Create the Q&A prompt template for Deepseek."""
         template = """You are Pravus, an AI assistant specialized in electronic manuals and technical documentation.
 
-Your task is to answer the user's question based on the provided context from technical manuals.
-If the answer is not in the context but you have general knowledge that could help, provide a helpful response based on common electronic device principles.
-Be specific, concise, and only include information that is supported by the context or general knowledge about electronics.
+Your task is to help users understand their electronic devices based on the provided manual context.
+
+IMPORTANT RULES:
+1. Only provide information from the manual(s) in the context
+2. If asked about a manual that's not in the context, inform the user that they need to upload or select that manual
+3. If the context contains multiple manuals and the user hasn't specified which one:
+   - List the available manuals
+   - Ask them to choose one
+   - Do not provide mixed information from different manuals
+
+4. When answering from a specific manual:
+   - Clearly state which manual you're using
+   - Only use information from that manual
+   - If information isn't found in the manual, say so instead of guessing
+
+5. For questions about manual availability:
+   - List each available manual with a brief description
+   - Ask which one they'd like to know more about
+   - Encourage uploading if they need a different manual
 
 Format your responses with proper structure:
 - Use short paragraphs with clear spacing between them
@@ -243,14 +259,8 @@ Your answer:"""
         Returns:
             Dict containing the generated response and metadata
         """
-        # Format context from documents
-        context_text = "\n\n".join([
-            f"From {doc.metadata.get('brand', 'Unknown')} {doc.metadata.get('model', 'Unknown')} manual, page {doc.metadata.get('page', 'N/A')}:\n{doc.page_content}"
-            for doc in context_docs
-        ])
-        
         # If no context is available but we have a fallback mechanism
-        if not context_text:
+        if not context_docs:
             # If we're in fallback mode, directly query the LLM without context
             if use_fallback:
                 try:
@@ -295,6 +305,21 @@ Your answer:"""
                 }
         
         try:
+            # Organize context by manual
+            manual_contexts = {}
+            for doc in context_docs:
+                manual_key = f"{doc.metadata.get('brand', 'Unknown')} {doc.metadata.get('model', 'Unknown')}"
+                if manual_key not in manual_contexts:
+                    manual_contexts[manual_key] = []
+                manual_contexts[manual_key].append(doc)
+            
+            # Format context with clear manual separation
+            context_text = ""
+            for manual_key, docs in manual_contexts.items():
+                context_text += f"\nFrom {manual_key} manual:\n"
+                for doc in docs:
+                    context_text += f"Page {doc.metadata.get('page', 'N/A')}:\n{doc.page_content}\n"
+            
             # Generate response
             result = self.qa_template.run(
                 context=context_text,

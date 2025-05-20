@@ -329,7 +329,7 @@ class DocumentProcessor:
     
     def delete_document(self, file_id: str) -> bool:
         """
-        Mark a document as deleted in the UI while keeping its embeddings for future reference.
+        Completely delete a document and its associated data from the system.
         
         Args:
             file_id: Unique ID of the file to delete
@@ -341,17 +341,49 @@ class DocumentProcessor:
             return False
         
         try:
-            # Instead of deleting, mark the document as hidden/deleted
-            self.metadata[file_id]['is_deleted'] = True
-            self.metadata[file_id]['deletion_timestamp'] = datetime.now().isoformat()
+            # Get document indices for this file
+            start_idx = self.metadata[file_id]['start_idx']
+            end_idx = self.metadata[file_id]['end_idx']
+            num_chunks = end_idx - start_idx
             
-            # Save metadata state
-            self._save_metadata()
+            # Remove documents from the list
+            self.documents = self.documents[:start_idx] + self.documents[end_idx:]
             
+            # Update metadata indices for all files that come after this one
+            for meta in self.metadata.values():
+                if meta['start_idx'] > start_idx:
+                    meta['start_idx'] -= num_chunks
+                    meta['end_idx'] -= num_chunks
+            
+            # Remove from metadata
+            del self.metadata[file_id]
+            
+            # Rebuild FAISS index
+            print("Rebuilding FAISS index...")
+            self.index = faiss.IndexFlatL2(768)  # Create new empty index
+            
+            if self.documents:  # Only rebuild if we have documents
+                # Get embeddings for all remaining documents
+                texts = [doc.page_content for doc in self.documents]
+                try:
+                    # Refit the vectorizer on remaining documents
+                    self.embeddings = SimpleEmbeddings()
+                    embeddings = self.embeddings.embed_documents(texts)
+                    
+                    # Add to new index
+                    self.index.add(np.array(embeddings).astype('float32'))
+                except Exception as e:
+                    print(f"Error rebuilding embeddings: {str(e)}")
+                    raise
+            
+            # Save updated state
+            self._save_state()
+            
+            print(f"Successfully deleted document {file_id} and rebuilt index")
             return True
             
         except Exception as e:
-            print(f"Error marking document as deleted: {str(e)}")
+            print(f"Error deleting document: {str(e)}")
             return False
     
     def get_all_manuals(self) -> List[Dict]:
@@ -395,22 +427,28 @@ class DocumentProcessor:
         # Embed the query
         query_embedding = self.embeddings.embed_query(query)
         
-        # Search the index - get more results for filtering
-        search_k = min(k * 4, len(self.documents))  # Increase search scope
+        # Search the index - get more results for filtering and grouping
+        search_k = min(k * 8, len(self.documents))  # Increase search scope significantly
         D, I = self.index.search(
             np.array([query_embedding], dtype=np.float32), 
             k=search_k
         )
         
-        # Get the documents for the indices
-        docs = [self.documents[i] for i in I[0] if i < len(self.documents)]
+        # Create a mapping of document indices to their distances
+        distance_map = {idx: dist for idx, dist in zip(I[0], D[0])}
         
-        # Filter documents based on criteria
-        filtered_docs = []
-        for doc in docs:
+        # Get the documents for the indices and track their original indices
+        docs_with_scores = []
+        for i, doc_idx in enumerate(I[0]):
+            if doc_idx < len(self.documents):
+                docs_with_scores.append((self.documents[doc_idx], D[0][i]))
+        
+        # Group documents by manual
+        manual_groups = {}
+        for doc, score in docs_with_scores:
             file_id = doc.metadata.get('file_id')
             
-            # Handle deletion status
+            # Skip deleted documents unless explicitly included
             if not include_deleted and file_id and self.metadata.get(file_id, {}).get('is_deleted', False):
                 continue
                 
@@ -419,15 +457,29 @@ class DocumentProcessor:
                 continue
             if model and doc.metadata.get('model') != model:
                 continue
-                
-            filtered_docs.append(doc)
             
-            # Break early if we have enough results
-            if len(filtered_docs) >= k:
-                break
+            manual_key = f"{doc.metadata.get('brand', 'Unknown')} {doc.metadata.get('model', 'Unknown')}"
+            if manual_key not in manual_groups:
+                manual_groups[manual_key] = []
+            manual_groups[manual_key].append((doc, score))
+        
+        # Sort documents within each manual group by relevance score
+        for group in manual_groups.values():
+            group.sort(key=lambda x: x[1])  # Sort by distance score
+        
+        # Select top documents from each manual group
+        result_docs = []
+        if manual_groups:
+            docs_per_manual = max(2, k // len(manual_groups))
+            
+            for group in manual_groups.values():
+                result_docs.extend([doc for doc, _ in group[:docs_per_manual]])
+                
+                if len(result_docs) >= k:
+                    break
         
         # Return the top k results
-        return filtered_docs[:k]
+        return result_docs[:k]
     
     def _generate_file_id(self, file_path: str) -> str:
         """Generate a unique ID for a file based on content and timestamp."""
@@ -437,4 +489,75 @@ class DocumentProcessor:
         
         # Create a hash based on content and current time
         time_component = str(datetime.now().timestamp()).encode()
-        return hashlib.md5(content + time_component).hexdigest() 
+        return hashlib.md5(content + time_component).hexdigest()
+    
+    def is_db_empty(self) -> bool:
+        """Check if the vector database is completely empty."""
+        return (
+            len(self.documents) == 0 and
+            len(self.metadata) == 0 and
+            self.index.ntotal == 0
+        )
+    
+    def clear_database(self) -> bool:
+        """
+        Clear all data from the vector database and associated storage.
+        
+        Returns:
+            success: Whether the clearing operation was successful
+        """
+        try:
+            print("Clearing vector database...")
+            
+            # Clear in-memory data
+            self.documents = []
+            self.metadata = {}
+            self.index = faiss.IndexFlatL2(768)  # New empty index
+            self.embeddings = SimpleEmbeddings()  # Reset embeddings
+            
+            # Clear files from disk
+            vector_db_files = [
+                "manual_index.faiss",
+                "vectorizer.pkl",
+                "documents.json",
+                "metadata.json"
+            ]
+            
+            for filename in vector_db_files:
+                file_path = os.path.join(self.vector_db_dir, filename)
+                if os.path.exists(file_path):
+                    os.remove(file_path)
+                    print(f"Deleted {filename}")
+            
+            # Save empty state
+            self._save_state()
+            
+            print("Database cleared successfully")
+            return True
+            
+        except Exception as e:
+            print(f"Error clearing database: {str(e)}")
+            return False
+    
+    def get_database_stats(self) -> Dict:
+        """
+        Get current statistics about the database.
+        
+        Returns:
+            Dict containing database statistics
+        """
+        active_manuals = [m for m in self.metadata.values()]
+        
+        return {
+            'total_documents': len(self.documents),
+            'total_manuals': len(self.metadata),
+            'vector_index_size': self.index.ntotal,
+            'manuals': [{
+                'file_id': file_id,
+                'filename': data['filename'],
+                'brand': data.get('brand', 'Unknown'),
+                'model': data.get('model', 'Unknown'),
+                'num_chunks': data['num_chunks'],
+                'num_pages': data['num_pages']
+            } for file_id, data in self.metadata.items()]
+        } 

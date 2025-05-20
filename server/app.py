@@ -57,41 +57,83 @@ def chat():
     lower_msg = user_message.lower()
     if any(greeting in lower_msg for greeting in ['hello', 'hi ', 'hey', 'greetings']):
         return jsonify({
-            'response': "Hello! I'm Pravus, your electronic manuals assistant. I can help answer questions about electronic devices. I have access to a knowledge base of manuals and can provide specific assistance based on available information.",
+            'response': "Hello! I'm Pravus, your electronic manuals assistant. I can help answer questions about electronic devices based on their manuals. Please upload a manual or select one from your uploaded manuals to get started.",
             'sources': [],
             'timestamp': time.time()
         })
     
     if any(help_query in lower_msg for help_query in ['what can you do', 'what can you help with', 'how can you help']):
-        total_docs = len(doc_processor.documents)
-        active_manuals = len([m for m in doc_processor.metadata.values() if not m.get('is_deleted', False)])
+        active_manuals = [m for m in doc_processor.metadata.values() if not m.get('is_deleted', False)]
         
-        base_response = "I can help you with information about electronic devices and manuals. I can answer questions about device setup, troubleshooting, specifications, and general usage."
-        
-        if total_docs > 0:
-            additional_info = f" I have access to information from {active_manuals} active manuals and a knowledge base of previously processed documents that I can reference to answer your questions."
+        if not active_manuals:
+            response = (
+                "I can help you understand and navigate electronic device manuals. "
+                "To get started, please upload a manual for your device. "
+                "I can then help you with:\n\n"
+                "- Understanding device features and specifications\n"
+                "- Troubleshooting common issues\n"
+                "- Setup and installation instructions\n"
+                "- Maintenance and care guidelines\n\n"
+                "Please use the upload feature to add your device manual."
+            )
         else:
-            additional_info = " You can upload manuals for more specific assistance with your devices."
+            manuals_list = "\n".join([
+                f"- {m.get('brand', 'Unknown')} {m.get('model', 'Unknown')}"
+                for m in active_manuals
+            ])
+            response = (
+                "I can help you understand and use your electronic devices. "
+                f"I currently have access to these manuals:\n\n{manuals_list}\n\n"
+                "I can help you with:\n"
+                "- Understanding device features and specifications\n"
+                "- Troubleshooting common issues\n"
+                "- Setup and installation instructions\n"
+                "- Maintenance and care guidelines\n\n"
+                "Please specify which manual you'd like to learn about."
+            )
             
         return jsonify({
-            'response': base_response + additional_info,
+            'response': response,
             'sources': [],
             'timestamp': time.time()
         })
     
     # Check if we have any documents in the vector store
-    have_documents = len(doc_processor.documents) > 0
+    active_manuals = [m for m in doc_processor.metadata.values() if not m.get('is_deleted', False)]
     
-    if not have_documents:
+    if not active_manuals:
         return jsonify({
-            'response': "I don't have any documents in my knowledge base yet. Please upload some manuals so I can provide better assistance.",
+            'response': (
+                "I don't have any manuals in my database yet. "
+                "To help you effectively, please upload your device's manual first. "
+                "Once uploaded, I can answer specific questions about your device."
+            ),
             'sources': [],
             'timestamp': time.time()
         })
     
-    # If brand/model are specified, only search in those documents
-    # Otherwise, search across all documents including deleted ones
-    include_deleted = not (brand or model)
+    # If brand/model are specified, verify they exist
+    if brand or model:
+        matching_manuals = [
+            m for m in active_manuals 
+            if (not brand or m.get('brand') == brand) and 
+               (not model or m.get('model') == model)
+        ]
+        
+        if not matching_manuals:
+            available_manuals = "\n".join([
+                f"- {m.get('brand', 'Unknown')} {m.get('model', 'Unknown')}"
+                for m in active_manuals
+            ])
+            return jsonify({
+                'response': (
+                    f"I don't have a manual for {brand or ''} {model or ''}. "
+                    f"Here are the manuals I currently have:\n\n{available_manuals}\n\n"
+                    "Please select one of these manuals or upload a new one."
+                ),
+                'sources': [],
+                'timestamp': time.time()
+            })
     
     # Search for relevant context
     context_docs = doc_processor.similarity_search(
@@ -99,8 +141,61 @@ def chat():
         brand=brand,
         model=model,
         k=4,
-        include_deleted=include_deleted
+        include_deleted=False  # Never include deleted documents
     )
+    
+    # If no relevant context found
+    if not context_docs:
+        if brand or model:
+            return jsonify({
+                'response': (
+                    f"I couldn't find relevant information about that in the "
+                    f"{brand or ''} {model or ''} manual. Could you rephrase your question?"
+                ),
+                'sources': [],
+                'timestamp': time.time()
+            })
+        else:
+            manuals_list = "\n".join([
+                f"- {m.get('brand', 'Unknown')} {m.get('model', 'Unknown')}"
+                for m in active_manuals
+            ])
+            return jsonify({
+                'response': (
+                    "I couldn't find relevant information about that. "
+                    f"I have these manuals available:\n\n{manuals_list}\n\n"
+                    "Please specify which manual you'd like to learn about."
+                ),
+                'sources': [],
+                'timestamp': time.time()
+            })
+    
+    # Organize context by manual
+    manual_contexts = {}
+    for doc in context_docs:
+        manual_key = f"{doc.metadata.get('brand', 'Unknown')} {doc.metadata.get('model', 'Unknown')}"
+        if manual_key not in manual_contexts:
+            manual_contexts[manual_key] = {
+                'brand': doc.metadata.get('brand', 'Unknown'),
+                'model': doc.metadata.get('model', 'Unknown'),
+                'docs': []
+            }
+        manual_contexts[manual_key]['docs'].append(doc)
+    
+    # Format context with clear manual separation and metadata
+    context_text = ""
+    for manual_key, manual_data in manual_contexts.items():
+        context_text += f"\n## Manual Information:\n"
+        context_text += f"Brand: {manual_data['brand']}\n"
+        context_text += f"Model: {manual_data['model']}\n\n"
+        context_text += f"Content from {manual_key} manual:\n"
+        
+        # Sort documents by page number for better context flow
+        sorted_docs = sorted(manual_data['docs'], key=lambda x: x.metadata.get('page', 0))
+        for doc in sorted_docs:
+            context_text += f"\nPage {doc.metadata.get('page', 'N/A')}:\n{doc.page_content}\n"
+        
+        context_text += "\n---\n"  # Add separator between manuals
     
     # Generate a response using the LLM
     response_data = llm_service.generate_response(
@@ -291,25 +386,45 @@ def get_files():
 @app.route('/api/files/<file_id>', methods=['DELETE'])
 def delete_file(file_id):
     """
-    Mark a file as deleted (hide from UI but keep embeddings)
+    Completely delete a file and its associated data from the system
     """
     # Check if the file exists
     if file_id not in doc_processor.metadata:
         return jsonify({'error': 'File not found'}), 404
     
-    filename = doc_processor.metadata[file_id]['filename']
+    # Get file info before deletion
+    file_info = doc_processor.metadata[file_id]
+    filename = file_info['filename']
+    brand = file_info.get('brand', 'Unknown')
+    model = file_info.get('model', 'Unknown')
     
-    # Mark the file as deleted
+    # Delete the file and all associated data
     success = doc_processor.delete_document(file_id)
     
     if success:
+        # Check if database is now empty
+        is_empty = doc_processor.is_db_empty()
+        
         return jsonify({
             'success': True,
-            'message': f'Successfully removed {filename} from view'
+            'message': f'Successfully deleted {filename} ({brand} {model}) and all associated data',
+            'deleted_info': {
+                'file_id': file_id,
+                'filename': filename,
+                'brand': brand,
+                'model': model
+            },
+            'database_empty': is_empty
         })
     else:
         return jsonify({
-            'error': f'Failed to remove {filename} from view'
+            'error': f'Failed to delete {filename}. The file may be in use or the system encountered an error.',
+            'file_info': {
+                'file_id': file_id,
+                'filename': filename,
+                'brand': brand,
+                'model': model
+            }
         }), 500
 
 @app.route('/api/brands', methods=['GET'])
@@ -389,6 +504,55 @@ def test_pdf_processing():
             'error': str(e),
             'traceback': traceback.format_exc()
         }), 500
+
+@app.route('/api/database/clear', methods=['POST'])
+def clear_database():
+    """
+    Clear all data from the vector database
+    """
+    success = doc_processor.clear_database()
+    
+    if success:
+        return jsonify({
+            'success': True,
+            'message': 'Successfully cleared all data from the database',
+            'database_empty': doc_processor.is_db_empty()
+        })
+    else:
+        return jsonify({
+            'error': 'Failed to clear database'
+        }), 500
+
+@app.route('/api/database/stats', methods=['GET'])
+def get_database_stats():
+    """
+    Get current statistics about the database
+    """
+    stats = doc_processor.get_database_stats()
+    stats['is_empty'] = doc_processor.is_db_empty()
+    
+    return jsonify(stats)
+
+@app.route('/api/database/verify', methods=['GET'])
+def verify_database():
+    """
+    Verify the integrity and state of the database
+    """
+    stats = doc_processor.get_database_stats()
+    is_empty = doc_processor.is_db_empty()
+    
+    # Check for consistency
+    consistent = (
+        stats['total_documents'] == stats['vector_index_size'] and
+        len(stats['manuals']) == stats['total_manuals'] and
+        (is_empty == (stats['total_documents'] == 0))
+    )
+    
+    return jsonify({
+        'is_empty': is_empty,
+        'is_consistent': consistent,
+        'stats': stats
+    })
 
 if __name__ == '__main__':
     app.run(debug=True, host='0.0.0.0', port=5000) 
