@@ -173,15 +173,31 @@ interface Message {
   sender: 'user' | 'bot';
 }
 
+// Session storage keys
+const SESSION_KEYS = {
+  MESSAGES: 'pravus_messages',
+  FILES: 'pravus_files',
+  THEME: 'pravus_theme',
+  SESSION_ID: 'pravus_session_id'
+};
+
+// Generate a unique session ID
+const generateSessionId = () => {
+  return `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+};
+
 // Main component
 const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) => {
-  const [messages, setMessages] = useState<Message[]>([
-    { 
+  // Initialize state with session data if available
+  const [messages, setMessages] = useState<Message[]>(() => {
+    const savedMessages = localStorage.getItem(SESSION_KEYS.MESSAGES);
+    return savedMessages ? JSON.parse(savedMessages) : [{ 
       id: 1, 
       text: 'Hello! I am Pravus, your electronic manuals assistant. Please upload a manual using the "Upload Manual" button to get started. I can answer questions about your electronic devices based on the manuals you provide.', 
       sender: 'bot' 
-    }
-  ]);
+    }];
+  });
+
   const [inputValue, setInputValue] = useState('');
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -192,32 +208,69 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
   });
   const [isProcessing, setIsProcessing] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [uploadedFiles, setUploadedFiles] = useState<apiService.FileData[]>([]);
+  const [uploadedFiles, setUploadedFiles] = useState<apiService.FileData[]>(() => {
+    const savedFiles = localStorage.getItem(SESSION_KEYS.FILES);
+    return savedFiles ? JSON.parse(savedFiles) : [];
+  });
   
+  const [sessionId] = useState(() => {
+    const savedSessionId = localStorage.getItem(SESSION_KEYS.SESSION_ID);
+    if (savedSessionId) return savedSessionId;
+    const newSessionId = generateSessionId();
+    localStorage.setItem(SESSION_KEYS.SESSION_ID, newSessionId);
+    return newSessionId;
+  });
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
 
-  // Load files from backend on component mount
+  // Save messages to session storage whenever they change
   useEffect(() => {
-    fetchFiles();
-  }, []);
+    localStorage.setItem(SESSION_KEYS.MESSAGES, JSON.stringify(messages));
+  }, [messages]);
 
-  // Fetch files from backend
-  const fetchFiles = async () => {
-    try {
-      const files = await apiService.getFiles();
-      setUploadedFiles(files);
-    } catch (error) {
-      console.error('Failed to fetch files:', error);
-      setUploadSnackbarOpen(true);
-      setUploadStatus({
-        message: 'Failed to load files from server',
-        severity: 'error'
-      });
-    }
-  };
+  // Save files to session storage whenever they change
+  useEffect(() => {
+    localStorage.setItem(SESSION_KEYS.FILES, JSON.stringify(uploadedFiles));
+  }, [uploadedFiles]);
+
+  // Save theme preference
+  useEffect(() => {
+    localStorage.setItem(SESSION_KEYS.THEME, mode);
+  }, [mode]);
+
+  // Load files from backend and merge with session storage on component mount
+  useEffect(() => {
+    const loadFiles = async () => {
+      try {
+        const serverFiles = await apiService.getFiles();
+        
+        // Merge server files with local files, preferring server versions
+        const mergedFiles = serverFiles.reduce((acc, serverFile) => {
+          const existingFileIndex = acc.findIndex(f => f.file_id === serverFile.file_id);
+          if (existingFileIndex >= 0) {
+            acc[existingFileIndex] = serverFile;
+          } else {
+            acc.push(serverFile);
+          }
+          return acc;
+        }, [...uploadedFiles]);
+
+        setUploadedFiles(mergedFiles);
+      } catch (error) {
+        console.error('Failed to fetch files:', error);
+        setUploadSnackbarOpen(true);
+        setUploadStatus({
+          message: 'Failed to load files from server',
+          severity: 'error'
+        });
+      }
+    };
+
+    loadFiles();
+  }, []);
 
   // Auto-scroll to bottom of messages
   useEffect(() => {
@@ -397,23 +450,26 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
     }
   };
 
-  // Reset chat function
+  // Reset chat function - now also clears session storage
   const handleResetChat = async () => {
-    setMessages([
-      { 
+    try {
+      // Delete all files from server
+      const deletePromises = uploadedFiles
+        .filter(file => !!file.file_id)
+        .map(file => apiService.deleteFile(file.file_id!));
+      
+      await Promise.all(deletePromises);
+      
+      // Clear all session data
+      localStorage.removeItem(SESSION_KEYS.MESSAGES);
+      localStorage.removeItem(SESSION_KEYS.FILES);
+      
+      // Reset state
+      setMessages([{ 
         id: 1, 
         text: 'Hello! I am Pravus, your electronic manuals assistant. Please upload a manual using the "Upload Manual" button to get started. I can answer questions about your electronic devices based on the manuals you provide.', 
         sender: 'bot' 
-      }
-    ]);
-    
-    // Delete all files
-    const deletePromises = uploadedFiles
-      .filter(file => !!file.file_id)
-      .map(file => apiService.deleteFile(file.file_id!));
-    
-    try {
-      await Promise.all(deletePromises);
+      }]);
       setUploadedFiles([]);
       
       // Clear the file input if it has a value
@@ -421,16 +477,20 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
         fileInputRef.current.value = '';
       }
       
+      // Generate new session ID
+      const newSessionId = generateSessionId();
+      localStorage.setItem(SESSION_KEYS.SESSION_ID, newSessionId);
+      
       setUploadSnackbarOpen(true);
       setUploadStatus({
-        message: "Chat and uploaded manuals have been reset",
+        message: "Chat session has been reset",
         severity: 'info'
       });
     } catch (error) {
       console.error('Error resetting chat:', error);
       setUploadSnackbarOpen(true);
       setUploadStatus({
-        message: 'Failed to reset all files',
+        message: 'Failed to reset session',
         severity: 'error'
       });
     }
@@ -469,6 +529,10 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
             }}
           >
             Pravus.AI
+          </Typography>
+          
+          <Typography variant="caption" color="text.secondary" sx={{ mt: 1, mb: 2 }}>
+            Session ID: {sessionId.split('_')[1]}
           </Typography>
           
           <Typography variant="subtitle2" color="text.secondary" sx={{ mt: 3, mb: 1, pl: 1 }}>
