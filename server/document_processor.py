@@ -5,6 +5,7 @@ import json
 import pickle
 from typing import Dict, List, Optional, Union
 from datetime import datetime
+import langdetect  # Add language detection
 
 import numpy as np
 from langchain.text_splitter import RecursiveCharacterTextSplitter
@@ -162,12 +163,21 @@ class DocumentProcessor:
         # Initialize embedding model with simple TF-IDF embeddings
         self.embeddings = SimpleEmbeddings()
         
-        # Load index if it exists, or create a new one
-        print("Loading FAISS index...")
-        self.index = self._load_index()
-        if self.index is None:
-            print("Creating new FAISS index...")
-            self.index = faiss.IndexFlatL2(768)  # Initialize with correct dimensions
+        # Initialize language-specific indices
+        self.language_indices = {
+            'en': faiss.IndexFlatL2(768),
+            'es': faiss.IndexFlatL2(768),
+            'pl': faiss.IndexFlatL2(768),  # Add Polish support
+            'hi': faiss.IndexFlatL2(768)   # Add Hindi support
+        }
+        
+        # Load indices for each language
+        for lang in self.language_indices.keys():
+            index_path = os.path.join(self.vector_db_dir, f"manual_index_{lang}.faiss")
+            if os.path.exists(index_path):
+                self.language_indices[lang] = faiss.read_index(index_path)
+        
+        print(f"Initialized indices for languages: {list(self.language_indices.keys())}")
         
         # Load documents and metadata
         print("Loading documents and metadata...")
@@ -254,9 +264,10 @@ class DocumentProcessor:
         return {}
     
     def _save_index(self):
-        """Save the FAISS index to disk."""
-        index_path = os.path.join(self.vector_db_dir, "manual_index.faiss")
-        faiss.write_index(self.index, index_path)
+        """Save all language-specific indices to disk."""
+        for lang, index in self.language_indices.items():
+            index_path = os.path.join(self.vector_db_dir, f"manual_index_{lang}.faiss")
+            faiss.write_index(index, index_path)
     
     def _save_documents(self):
         """Save document chunks to disk."""
@@ -281,7 +292,7 @@ class DocumentProcessor:
             json.dump(self.metadata, f, ensure_ascii=False, indent=2)
     
     def _save_state(self):
-        """Save all state to disk: embeddings, index, documents, and metadata."""
+        """Save all state to disk: embeddings, indices, documents, and metadata."""
         print("Saving all state to disk...")
         self._save_embeddings()
         self._save_index()
@@ -367,6 +378,13 @@ class DocumentProcessor:
             print(f"Error extracting metadata from content: {str(e)}")
             return metadata
 
+    def _detect_language(self, text: str) -> str:
+        """Detect the language of the text."""
+        try:
+            return langdetect.detect(text)
+        except:
+            return 'en'  # Default to English if detection fails
+    
     def process_pdf(self, file_path: str, metadata: Dict) -> str:
         """Process a PDF file and add it to the vector store."""
         try:
@@ -384,8 +402,15 @@ class DocumentProcessor:
             first_page_text = pages[0].page_content if pages else ""
             extracted_metadata = self._extract_metadata_from_content(first_page_text)
             
-            # Update metadata with extracted values
+            # Detect document language
+            doc_language = self._detect_language(first_page_text)
+            if doc_language not in self.language_indices:
+                print(f"Unsupported language detected: {doc_language}, defaulting to English")
+                doc_language = 'en'
+            
+            # Update metadata with extracted values and language
             metadata.update(extracted_metadata)
+            metadata['language'] = doc_language
             
             # Enhanced text splitting with better chunking strategy
             text_splitter = RecursiveCharacterTextSplitter(
@@ -443,8 +468,8 @@ class DocumentProcessor:
             texts = [chunk.page_content for chunk in all_chunks]
             embeddings = self.embeddings.embed_documents(texts)
             
-            # Add to FAISS index
-            self.index.add(np.array(embeddings).astype('float32'))
+            # Add to language-specific FAISS index
+            self.language_indices[doc_language].add(np.array(embeddings).astype('float32'))
             
             # Update documents and metadata
             start_idx = len(self.documents)
@@ -461,7 +486,8 @@ class DocumentProcessor:
                 'start_idx': start_idx,
                 'end_idx': start_idx + len(all_chunks),
                 'chunks_per_page': [len(text_splitter.split_documents([page])) for page in pages],
-                'total_tokens': sum(len(chunk.page_content.split()) for chunk in all_chunks)
+                'total_tokens': sum(len(chunk.page_content.split()) for chunk in all_chunks),
+                'language': doc_language
             }
             
             # Save state
@@ -504,9 +530,10 @@ class DocumentProcessor:
             # Remove from metadata
             del self.metadata[file_id]
             
-            # Rebuild FAISS index
-            print("Rebuilding FAISS index...")
-            self.index = faiss.IndexFlatL2(768)  # Create new empty index
+            # Rebuild language-specific indices
+            for lang in self.language_indices:
+                print(f"Rebuilding language-specific index for {lang}")
+                self.language_indices[lang] = faiss.IndexFlatL2(768)  # Create new empty index
             
             if self.documents:  # Only rebuild if we have documents
                 # Get embeddings for all remaining documents
@@ -514,10 +541,9 @@ class DocumentProcessor:
                 try:
                     # Refit the vectorizer on remaining documents
                     self.embeddings = SimpleEmbeddings()
-                    embeddings = self.embeddings.embed_documents(texts)
-                    
-                    # Add to new index
-                    self.index.add(np.array(embeddings).astype('float32'))
+                    for lang in self.language_indices:
+                        embeddings = self.embeddings.embed_documents(texts)
+                        self.language_indices[lang].add(np.array(embeddings).astype('float32'))
                 except Exception as e:
                     print(f"Error rebuilding embeddings: {str(e)}")
                     raise
@@ -525,7 +551,7 @@ class DocumentProcessor:
             # Save updated state
             self._save_state()
             
-            print(f"Successfully deleted document {file_id} and rebuilt index")
+            print(f"Successfully deleted document {file_id} and rebuilt indices")
             return True
             
         except Exception as e:
@@ -549,16 +575,18 @@ class DocumentProcessor:
     def similarity_search(
         self, 
         query: str, 
+        language: str = 'en',
         brand: Optional[str] = None,
         model: Optional[str] = None,
         k: int = 4,
         include_deleted: bool = False
     ) -> List[Document]:
         """
-        Search for similar documents to the query with enhanced context awareness.
+        Search for similar documents to the query with language support.
         
         Args:
             query: The search query
+            language: The language to search in (defaults to English)
             brand: Optional filter for specific brand
             model: Optional filter for specific model
             k: Number of results to return
@@ -569,35 +597,43 @@ class DocumentProcessor:
         """
         if not self.documents:
             return []
-            
+        
+        # Use the appropriate language index
+        if language not in self.language_indices:
+            print(f"Unsupported language: {language}, falling back to English")
+            language = 'en'
+        
+        index = self.language_indices[language]
+        
         # Clean and preprocess the query
         query = self.embeddings.preprocess_text(query)
-            
+        
         # Embed the query
         query_embedding = self.embeddings.embed_query(query)
         
-        # Search the index - get more results for filtering and context
-        search_k = min(k * 10, len(self.documents))  # Increase search scope for better context
-        D, I = self.index.search(
+        # Search the language-specific index
+        search_k = min(k * 10, len(self.documents))
+        D, I = index.search(
             np.array([query_embedding], dtype=np.float32), 
             k=search_k
         )
         
-        # Create a mapping of document indices to their distances
-        distance_map = {idx: dist for idx, dist in zip(I[0], D[0])}
-        
-        # Get the documents for the indices with their scores
+        # Filter documents by language and other criteria
         docs_with_scores = []
         for i, doc_idx in enumerate(I[0]):
             if doc_idx < len(self.documents):
                 doc = self.documents[doc_idx]
                 score = D[0][i]
                 
+                # Skip documents in different languages
+                if doc.metadata.get('language', 'en') != language:
+                    continue
+                
                 # Skip deleted documents unless explicitly included
                 file_id = doc.metadata.get('file_id')
                 if not include_deleted and file_id and self.metadata.get(file_id, {}).get('is_deleted', False):
                     continue
-                    
+                
                 # Apply brand/model filters if provided
                 if brand and doc.metadata.get('brand') != brand:
                     continue
@@ -680,7 +716,7 @@ class DocumentProcessor:
         return (
             len(self.documents) == 0 and
             len(self.metadata) == 0 and
-            self.index.ntotal == 0
+            all(index.ntotal == 0 for index in self.language_indices.values())
         )
     
     def clear_database(self) -> bool:
@@ -696,16 +732,22 @@ class DocumentProcessor:
             # Clear in-memory data
             self.documents = []
             self.metadata = {}
-            self.index = faiss.IndexFlatL2(768)  # New empty index
-            self.embeddings = SimpleEmbeddings()  # Reset embeddings
+            
+            # Reset all language indices
+            for lang in self.language_indices:
+                self.language_indices[lang] = faiss.IndexFlatL2(768)
+            
+            self.embeddings = SimpleEmbeddings()
             
             # Clear files from disk
             vector_db_files = [
-                "manual_index.faiss",
-                "vectorizer.pkl",
                 "documents.json",
-                "metadata.json"
+                "metadata.json",
+                "vectorizer.pkl"
             ]
+            
+            # Add language-specific index files
+            vector_db_files.extend([f"manual_index_{lang}.faiss" for lang in self.language_indices])
             
             for filename in vector_db_files:
                 file_path = os.path.join(self.vector_db_dir, filename)
@@ -732,15 +774,23 @@ class DocumentProcessor:
         """
         active_manuals = [m for m in self.metadata.values()]
         
+        # Count documents by language
+        language_counts = {}
+        for doc in self.documents:
+            lang = doc.metadata.get('language', 'en')
+            language_counts[lang] = language_counts.get(lang, 0) + 1
+        
         return {
             'total_documents': len(self.documents),
             'total_manuals': len(self.metadata),
-            'vector_index_size': self.index.ntotal,
+            'documents_by_language': language_counts,
+            'supported_languages': list(self.language_indices.keys()),
             'manuals': [{
                 'file_id': file_id,
                 'filename': data['filename'],
                 'brand': data.get('brand', 'Unknown'),
                 'model': data.get('model', 'Unknown'),
+                'language': data.get('language', 'en'),
                 'num_chunks': data['num_chunks'],
                 'num_pages': data['num_pages']
             } for file_id, data in self.metadata.items()]

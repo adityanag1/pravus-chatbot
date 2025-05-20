@@ -2,7 +2,9 @@
  * API service for communicating with the backend
  */
 
-const API_URL = 'http://localhost:5000/api';
+import axios, { AxiosError } from 'axios';
+
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
 
 export interface ChatResponse {
   response: string;
@@ -21,7 +23,8 @@ export interface FileUploadResponse {
   filename: string;
   brand?: string;
   model?: string;
-  timestamp: string;
+  language?: string;
+  timestamp: number;
   message: string;
 }
 
@@ -29,8 +32,9 @@ export interface FileData {
   name: string;
   brand?: string;
   model?: string;
-  timestamp: string | number;
-  file_id: string;
+  timestamp: number;
+  file_id?: string;
+  language?: string;
 }
 
 export interface ManualMetadata {
@@ -41,28 +45,23 @@ export interface ManualMetadata {
   language?: string;
 }
 
+export interface ApiResponse {
+  success: boolean;
+  message: string;
+  data?: any;
+}
+
 /**
  * Send a message to the backend and get a response
  */
-export const sendMessage = async (message: string): Promise<ChatResponse> => {
-  try {
-    const response = await fetch(`${API_URL}/chat`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ message }),
-    });
-
-    if (!response.ok) {
-      throw new Error(`Error: ${response.status}`);
-    }
-
-    return await response.json();
-  } catch (error) {
-    console.error('Failed to send message:', error);
-    throw error;
-  }
+export const sendMessage = async (message: string, language: string = 'en', responseLanguage: string = 'en'): Promise<any> => {
+  const response = await axios.post(`${API_BASE_URL}/chat`, {
+    message,
+    language,
+    responseLanguage
+  });
+  
+  return response.data;
 };
 
 /**
@@ -70,21 +69,45 @@ export const sendMessage = async (message: string): Promise<ChatResponse> => {
  */
 export const uploadFile = async (file: File): Promise<FileUploadResponse> => {
   try {
-    const formData = new FormData();
-    formData.append('file', file);
-
-    const response = await fetch(`${API_URL}/upload`, {
-      method: 'POST',
-      body: formData,
-    });
-
-    if (!response.ok) {
-      throw new Error(`Error: ${response.status}`);
+    // Validate file type
+    const allowedTypes = ['.pdf', '.txt', '.doc', '.docx'];
+    const fileExtension = file.name.toLowerCase().substring(file.name.lastIndexOf('.'));
+    if (!allowedTypes.includes(fileExtension)) {
+      throw new Error(`Unsupported file type. Allowed types: ${allowedTypes.join(', ')}`);
     }
 
-    return await response.json();
+    // Validate file size (16MB limit)
+    const maxSize = 16 * 1024 * 1024; // 16MB in bytes
+    if (file.size > maxSize) {
+      throw new Error('File size exceeds 16MB limit');
+    }
+
+    const formData = new FormData();
+    formData.append('file', file);
+    
+    const response = await axios.post(`${API_BASE_URL}/upload`, formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+      // Add timeout and onUploadProgress handler
+      timeout: 30000, // 30 seconds timeout
+    });
+    
+    if (!response.data.success) {
+      throw new Error(response.data.error || 'Upload failed');
+    }
+    
+    return response.data;
   } catch (error) {
-    console.error('Failed to upload file:', error);
+    if (error instanceof AxiosError) {
+      if (error.code === 'ECONNABORTED') {
+        throw new Error('Upload timeout. Please try again.');
+      }
+      if (error.response) {
+        const errorMessage = error.response.data?.error || error.response.statusText;
+        throw new Error(`Upload failed: ${errorMessage}`);
+      }
+    }
     throw error;
   }
 };
@@ -93,39 +116,16 @@ export const uploadFile = async (file: File): Promise<FileUploadResponse> => {
  * Get list of uploaded files
  */
 export const getFiles = async (): Promise<FileData[]> => {
-  try {
-    const response = await fetch(`${API_URL}/files`);
-
-    if (!response.ok) {
-      throw new Error(`Error: ${response.status}`);
-    }
-
-    const data = await response.json();
-    return data.files;
-  } catch (error) {
-    console.error('Failed to get files:', error);
-    throw error;
-  }
+  const response = await axios.get(`${API_BASE_URL}/files`);
+  return response.data;
 };
 
 /**
  * Delete a file by ID
  */
-export const deleteFile = async (fileId: string): Promise<{ success: boolean; message: string }> => {
-  try {
-    const response = await fetch(`${API_URL}/files/${fileId}`, {
-      method: 'DELETE',
-    });
-
-    if (!response.ok) {
-      throw new Error(`Error: ${response.status}`);
-    }
-
-    return await response.json();
-  } catch (error) {
-    console.error('Failed to delete file:', error);
-    throw error;
-  }
+export const deleteFile = async (fileId: string): Promise<ApiResponse> => {
+  const response = await axios.delete(`${API_BASE_URL}/files/${fileId}`);
+  return response.data;
 };
 
 /**
@@ -133,14 +133,8 @@ export const deleteFile = async (fileId: string): Promise<{ success: boolean; me
  */
 export const getBrands = async (): Promise<string[]> => {
   try {
-    const response = await fetch(`${API_URL}/brands`);
-
-    if (!response.ok) {
-      throw new Error(`Error: ${response.status}`);
-    }
-
-    const data = await response.json();
-    return data.brands;
+    const response = await axios.get(`${API_BASE_URL}/brands`);
+    return response.data.brands;
   } catch (error) {
     console.error('Failed to get brands:', error);
     throw error;
@@ -153,19 +147,18 @@ export const getBrands = async (): Promise<string[]> => {
 export const getModels = async (brand?: string): Promise<string[]> => {
   try {
     const url = brand 
-      ? `${API_URL}/models?brand=${encodeURIComponent(brand)}`
-      : `${API_URL}/models`;
+      ? `${API_BASE_URL}/models?brand=${encodeURIComponent(brand)}`
+      : `${API_BASE_URL}/models`;
       
-    const response = await fetch(url);
-
-    if (!response.ok) {
-      throw new Error(`Error: ${response.status}`);
-    }
-
-    const data = await response.json();
-    return data.models;
+    const response = await axios.get(url);
+    return response.data.models;
   } catch (error) {
     console.error('Failed to get models:', error);
     throw error;
   }
+};
+
+export const getSupportedLanguages = async (): Promise<string[]> => {
+  const response = await axios.get(`${API_BASE_URL}/languages`);
+  return response.data.supported_languages;
 }; 

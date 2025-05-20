@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { 
   Box, 
   TextField, 
@@ -22,7 +23,12 @@ import {
   DialogContent,
   DialogActions,
   Rating,
-  ButtonGroup
+  ButtonGroup,
+  Select,
+  MenuItem,
+  FormControl,
+  InputLabel,
+  SelectChangeEvent
 } from '@mui/material';
 import { 
   Send as SendIcon, 
@@ -33,7 +39,8 @@ import {
   Brightness7 as LightModeIcon,
   Delete as DeleteIcon,
   Refresh as RefreshIcon,
-  Star as StarIcon
+  Star as StarIcon,
+  Language as LanguageIcon
 } from '@mui/icons-material';
 // @ts-ignore
 import ReactMarkdown from 'react-markdown';
@@ -204,6 +211,7 @@ interface FeedbackDialogProps {
 
 // Rating Dialog Component
 const FeedbackDialog: React.FC<FeedbackDialogProps> = ({ open, onClose, onSubmit }) => {
+  const { t } = useTranslation();
   const [rating, setRating] = useState<number | null>(null);
 
   const handleSubmit = () => {
@@ -215,10 +223,10 @@ const FeedbackDialog: React.FC<FeedbackDialogProps> = ({ open, onClose, onSubmit
 
   return (
     <Dialog open={open} onClose={onClose}>
-      <DialogTitle>Rate the Response</DialogTitle>
+      <DialogTitle>{t('rateFeedback.title')}</DialogTitle>
       <DialogContent>
         <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', py: 2 }}>
-          <Typography component="legend">How helpful was this response?</Typography>
+          <Typography component="legend">{t('rateFeedback.question')}</Typography>
           <Rating
             value={rating}
             onChange={(event, newValue) => {
@@ -230,9 +238,9 @@ const FeedbackDialog: React.FC<FeedbackDialogProps> = ({ open, onClose, onSubmit
         </Box>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onClose}>{t('rateFeedback.cancel')}</Button>
         <Button onClick={handleSubmit} disabled={!rating} variant="contained">
-          Submit
+          {t('rateFeedback.submit')}
         </Button>
       </DialogActions>
     </Dialog>
@@ -248,6 +256,7 @@ interface TicketDialogProps {
 
 // Ticket Dialog Component
 const TicketDialog: React.FC<TicketDialogProps> = ({ open, onClose, onSubmit }) => {
+  const { t } = useTranslation();
   const [description, setDescription] = useState('');
 
   const handleSubmit = () => {
@@ -259,10 +268,10 @@ const TicketDialog: React.FC<TicketDialogProps> = ({ open, onClose, onSubmit }) 
 
   return (
     <Dialog open={open} onClose={onClose}>
-      <DialogTitle>Create Support Ticket</DialogTitle>
+      <DialogTitle>{t('createTicket.title')}</DialogTitle>
       <DialogContent>
         <Typography sx={{ mb: 2 }}>
-          Please describe what you were looking for and why the response wasn't helpful.
+          {t('createTicket.description')}
         </Typography>
         <TextField
           autoFocus
@@ -271,13 +280,13 @@ const TicketDialog: React.FC<TicketDialogProps> = ({ open, onClose, onSubmit }) 
           fullWidth
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder="Describe your issue..."
+          placeholder={t('createTicket.placeholder')}
         />
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onClose}>{t('createTicket.cancel')}</Button>
         <Button onClick={handleSubmit} disabled={!description.trim()} variant="contained">
-          Submit Ticket
+          {t('createTicket.submit')}
         </Button>
       </DialogActions>
     </Dialog>
@@ -286,12 +295,14 @@ const TicketDialog: React.FC<TicketDialogProps> = ({ open, onClose, onSubmit }) 
 
 // Main component
 const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) => {
+  const { t, i18n } = useTranslation();
+  
   // Initialize state with session data if available
   const [messages, setMessages] = useState<Message[]>(() => {
     const savedMessages = localStorage.getItem(SESSION_KEYS.MESSAGES);
     return savedMessages ? JSON.parse(savedMessages) : [{ 
       id: 1, 
-      text: 'Hello! I am Pravus, your electronic manuals assistant. Please upload a manual using the "Upload Manual" button to get started. I can answer questions about your electronic devices based on the manuals you provide.', 
+      text: t('welcome'),
       sender: 'bot' 
     }];
   });
@@ -363,11 +374,14 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
         setUploadedFiles(mergedFiles);
       } catch (error) {
         console.error('Failed to fetch files:', error);
-        setUploadSnackbarOpen(true);
-        setUploadStatus({
-          message: 'Failed to load files from server',
-          severity: 'error'
-        });
+        // Only show error if there were files in local storage that we failed to sync
+        if (uploadedFiles.length > 0) {
+          setUploadSnackbarOpen(true);
+          setUploadStatus({
+            message: 'syncError',
+            severity: 'error'
+          });
+        }
       }
     };
 
@@ -400,7 +414,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
     // Here you would typically send this to your backend
     setUploadSnackbarOpen(true);
     setUploadStatus({
-      message: 'Thank you for your feedback!',
+      message: 'feedbackSuccess',
       severity: 'success'
     });
   };
@@ -411,7 +425,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
     // Here you would typically send this to your backend
     setUploadSnackbarOpen(true);
     setUploadStatus({
-      message: 'Ticket created successfully. Our team will look into it.',
+      message: 'ticketSuccess',
       severity: 'success'
     });
   };
@@ -432,7 +446,12 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
     setIsProcessing(true);
 
     try {
-      const response = await apiService.sendMessage(inputValue);
+      // Pass the current UI language as responseLanguage
+      const response = await apiService.sendMessage(
+        inputValue,
+        'en', // Keep input language detection as English
+        i18n.language // Use current UI language for response
+      );
       
       const newBotMessage: Message = {
         id: messages.length + 2,
@@ -448,7 +467,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
       
       const errorMessage: Message = {
         id: messages.length + 2,
-        text: "Sorry, I'm having trouble connecting to the server. Please try again later.",
+        text: t('notifications.chatError'),
         sender: 'bot',
         showFeedback: true,
         feedbackGiven: false
@@ -490,7 +509,8 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
         brand: response.brand,
         model: response.model,
         timestamp: response.timestamp || Date.now(),
-        file_id: response.file_id
+        file_id: response.file_id,
+        language: response.language
       };
       
       // Check if file with same name exists
@@ -508,14 +528,15 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
       
       setUploadSnackbarOpen(true);
       setUploadStatus({
-        message: response.message,
+        message: 'uploadSuccess',
         severity: 'success'
       });
     } catch (error) {
       console.error('Error uploading file:', error);
+      
       setUploadSnackbarOpen(true);
       setUploadStatus({
-        message: 'Failed to upload file',
+        message: 'uploadError',
         severity: 'error'
       });
     } finally {
@@ -578,15 +599,15 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
         
         setUploadSnackbarOpen(true);
         setUploadStatus({
-          message: response.message,
-          severity: 'info'
+          message: 'deleteSuccess',
+          severity: 'success'
         });
       }
     } catch (error) {
       console.error('Error deleting file:', error);
       setUploadSnackbarOpen(true);
       setUploadStatus({
-        message: 'Failed to delete file',
+        message: 'deleteError',
         severity: 'error'
       });
     }
@@ -609,7 +630,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
       // Reset state
       setMessages([{ 
         id: 1, 
-        text: 'Hello! I am Pravus, your electronic manuals assistant. Please upload a manual using the "Upload Manual" button to get started. I can answer questions about your electronic devices based on the manuals you provide.', 
+        text: t('welcome'),
         sender: 'bot' 
       }]);
       setUploadedFiles([]);
@@ -625,16 +646,67 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
       
       setUploadSnackbarOpen(true);
       setUploadStatus({
-        message: "Chat session has been reset",
+        message: 'resetSuccess',
         severity: 'info'
       });
     } catch (error) {
       console.error('Error resetting chat:', error);
       setUploadSnackbarOpen(true);
       setUploadStatus({
-        message: 'Failed to reset session',
+        message: 'resetError',
         severity: 'error'
       });
+    }
+  };
+
+  // Handle language change with correct type
+  const handleLanguageChange = async (
+    event: SelectChangeEvent<string>,
+    child: React.ReactNode
+  ) => {
+    const newLang = event.target.value;
+    
+    try {
+      // Change language and wait for it to be ready
+      await i18n.changeLanguage(newLang);
+      
+      // Now that translation is ready, reset the chat state
+      setMessages([{
+        id: 1,
+        text: t('welcome'),
+        sender: 'bot'
+      }]);
+      
+      // Clear input and processing states
+      setInputValue('');
+      setIsProcessing(false);
+      setUploadProgress(0);
+      setIsUploading(false);
+      
+      // Clear any open dialogs
+      setRatingDialogOpen(false);
+      setTicketDialogOpen(false);
+      
+      // Clear any notifications
+      setUploadSnackbarOpen(false);
+      
+      // Reset file input if it has a value
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+      
+      // Close mobile drawer if open
+      if (isMobile && drawerOpen) {
+        setDrawerOpen(false);
+      }
+    } catch (error) {
+      console.error('Error changing language:', error);
+      // Show error notification with translated message
+      setUploadStatus({
+        message: 'notifications.languageError',
+        severity: 'error'
+      });
+      setUploadSnackbarOpen(true);
     }
   };
 
@@ -674,11 +746,37 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
           </Typography>
           
           <Typography variant="caption" color="text.secondary" sx={{ mt: 1, mb: 2 }}>
-            Session ID: {sessionId.split('_')[1]}
+            {t('sessionId')}: {sessionId.split('_')[1]}
           </Typography>
+
+          {/* Language Selector */}
+          <FormControl variant="outlined" size="small" sx={{ mt: 1, mb: 2 }}>
+            <InputLabel id="language-select-label">
+              <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                <LanguageIcon sx={{ mr: 1 }} fontSize="small" />
+                Language
+              </Box>
+            </InputLabel>
+            <Select<string>
+              labelId="language-select-label"
+              value={i18n.language}
+              onChange={handleLanguageChange}
+              label={
+                <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                  <LanguageIcon sx={{ mr: 1 }} fontSize="small" />
+                  Language
+                </Box>
+              }
+            >
+              <MenuItem value="en">English</MenuItem>
+              <MenuItem value="es">Español</MenuItem>
+              <MenuItem value="pl">Polski</MenuItem>
+              <MenuItem value="hi">हिंदी</MenuItem>
+            </Select>
+          </FormControl>
           
           <Typography variant="subtitle2" color="text.secondary" sx={{ mt: 3, mb: 1, pl: 1 }}>
-            Current Manuals
+            {t('currentManuals')}
           </Typography>
           
           <Box sx={{ flexGrow: 1, overflow: 'auto' }}>
@@ -730,7 +828,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
               ))
             ) : (
               <Typography variant="body2" color="text.secondary" sx={{ pl: 1 }}>
-                No manuals uploaded
+                {t('noManuals')}
               </Typography>
             )}
           </Box>
@@ -744,7 +842,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
             color="inherit"
             sx={{ justifyContent: 'flex-start', mb: 1 }}
           >
-            {mode === 'dark' ? 'Light Mode' : 'Dark Mode'}
+            {t(mode === 'dark' ? 'lightMode' : 'darkMode')}
           </Button>
           
           <Button 
@@ -754,7 +852,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
             color="inherit"
             sx={{ justifyContent: 'flex-start', mb: 1 }}
           >
-            Reset Chat
+            {t('resetChat')}
           </Button>
         </Box>
       </Drawer>
@@ -871,7 +969,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
                     sx={{ 
                       wordBreak: 'break-word',
                       width: '100%',
-                      pt: '2px' // Align with avatar
+                      pt: '2px'
                     }}
                   >
                     {message.text}
@@ -887,7 +985,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
                     {message.showFeedback && !message.feedbackGiven && (
                       <Box sx={{ mt: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
                         <Typography variant="body2" color="text.secondary">
-                          Did this help?
+                          {t('didThisHelp')}
                         </Typography>
                         <ButtonGroup size="small">
                           <Button
@@ -895,14 +993,14 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
                             variant="outlined"
                             color="primary"
                           >
-                            Yes
+                            {t('yes')}
                           </Button>
                           <Button
                             onClick={() => handleFeedback(message.id, false)}
                             variant="outlined"
                             color="error"
                           >
-                            No
+                            {t('no')}
                           </Button>
                         </ButtonGroup>
                       </Box>
@@ -920,11 +1018,11 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
                 <Box sx={{ 
                   display: 'flex', 
                   alignItems: 'center',
-                  pt: '2px', // Align with avatar
+                  pt: '2px',
                   width: '100%'
                 }}>
                   <CircularProgress size={20} sx={{ mr: 1 }} />
-                  <Typography variant="body2">Pravus is thinking...</Typography>
+                  <Typography variant="body2">{t('pravusThinking')}</Typography>
                 </Box>
               </MessageContent>
             </TypingIndicator>
@@ -961,7 +1059,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
           }}>
             <TextField
               fullWidth
-              placeholder="Ask a question about electronic manuals..."
+              placeholder={t('askQuestion')}
               variant="standard"
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
@@ -989,7 +1087,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
         </Box>
 
         <Typography variant="caption" color="text.secondary" align="center" sx={{ p: 1, opacity: 0.7 }}>
-          Pravus AI may produce inaccurate information about electronic manuals.
+          {t('disclaimer')}
         </Typography>
       </Box>
 
@@ -1004,7 +1102,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
           severity={uploadStatus.severity}
           sx={{ width: '100%' }}
         >
-          {uploadStatus.message}
+          {t(`notifications.${uploadStatus.message}`)}
         </Alert>
       </Snackbar>
 

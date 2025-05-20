@@ -8,6 +8,7 @@ from datetime import datetime
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
+from googletrans import Translator
 
 from document_processor import DocumentProcessor
 from llm_service import LLMService
@@ -20,6 +21,9 @@ app.config['MAX_CONTENT_LENGTH'] = MAX_CONTENT_LENGTH
 # Initialize services
 doc_processor = DocumentProcessor()
 llm_service = LLMService()
+
+# Initialize translator
+translator = Translator()
 
 # Log at startup if no documents are available
 if not doc_processor.documents:
@@ -44,172 +48,213 @@ def chat():
     Process a chat message and return a response based on uploaded manuals.
     When no specific manuals are selected, uses all available knowledge.
     """
-    data = request.json
-    
-    if not data or 'message' not in data:
-        return jsonify({'error': 'No message provided'}), 400
-    
-    user_message = data['message']
-    brand = data.get('brand')
-    model = data.get('model')
-    
-    # For general greetings and basic questions, provide helpful responses
-    lower_msg = user_message.lower()
-    if any(greeting in lower_msg for greeting in ['hello', 'hi ', 'hey', 'greetings']):
-        return jsonify({
-            'response': "Hello! I'm Pravus, your electronic manuals assistant. I can help answer questions about electronic devices based on their manuals. Please upload a manual or select one from your uploaded manuals to get started.",
-            'sources': [],
-            'timestamp': time.time()
-        })
-    
-    if any(help_query in lower_msg for help_query in ['what can you do', 'what can you help with', 'how can you help']):
+    try:
+        data = request.json
+        
+        if not data or 'message' not in data:
+            return jsonify({'error': 'No message provided'}), 400
+        
+        user_message = data['message']
+        brand = data.get('brand')
+        model = data.get('model')
+        response_language = data.get('responseLanguage', 'en')  # Get desired response language
+        
+        # For general greetings and basic questions, provide helpful responses
+        lower_msg = user_message.lower()
+        if any(greeting in lower_msg for greeting in ['hello', 'hi ', 'hey', 'greetings']):
+            response_text = "Hello! I'm Pravus, your electronic manuals assistant. I can help answer questions about electronic devices based on their manuals. Please upload a manual or select one from your uploaded manuals to get started."
+            
+            # Translate response if needed
+            if response_language != 'en':
+                try:
+                    response_text = translator.translate(response_text, dest=response_language).text
+                except Exception as e:
+                    print(f"Translation error: {str(e)}")
+                    # Continue with English if translation fails
+            
+            return jsonify({
+                'response': response_text,
+                'sources': [],
+                'timestamp': time.time()
+            })
+        
+        if any(help_query in lower_msg for help_query in ['what can you do', 'what can you help with', 'how can you help']):
+            active_manuals = [m for m in doc_processor.metadata.values() if not m.get('is_deleted', False)]
+            
+            if not active_manuals:
+                response = (
+                    "I can help you understand and navigate electronic device manuals. "
+                    "To get started, please upload a manual for your device. "
+                    "I can then help you with:\n\n"
+                    "- Understanding device features and specifications\n"
+                    "- Troubleshooting common issues\n"
+                    "- Setup and installation instructions\n"
+                    "- Maintenance and care guidelines\n\n"
+                    "Please use the upload feature to add your device manual."
+                )
+            else:
+                manuals_list = "\n".join([
+                    f"- {m.get('brand', 'Unknown')} {m.get('model', 'Unknown')}"
+                    for m in active_manuals
+                ])
+                response = (
+                    "I can help you understand and use your electronic devices. "
+                    f"I currently have access to these manuals:\n\n{manuals_list}\n\n"
+                    "I can help you with:\n"
+                    "- Understanding device features and specifications\n"
+                    "- Troubleshooting common issues\n"
+                    "- Setup and installation instructions\n"
+                    "- Maintenance and care guidelines\n\n"
+                    "Please specify which manual you'd like to learn about."
+                )
+            
+            return jsonify({
+                'response': response,
+                'sources': [],
+                'timestamp': time.time()
+            })
+        
+        # Check if we have any documents in the vector store
         active_manuals = [m for m in doc_processor.metadata.values() if not m.get('is_deleted', False)]
         
         if not active_manuals:
-            response = (
-                "I can help you understand and navigate electronic device manuals. "
-                "To get started, please upload a manual for your device. "
-                "I can then help you with:\n\n"
-                "- Understanding device features and specifications\n"
-                "- Troubleshooting common issues\n"
-                "- Setup and installation instructions\n"
-                "- Maintenance and care guidelines\n\n"
-                "Please use the upload feature to add your device manual."
-            )
-        else:
-            manuals_list = "\n".join([
-                f"- {m.get('brand', 'Unknown')} {m.get('model', 'Unknown')}"
-                for m in active_manuals
-            ])
-            response = (
-                "I can help you understand and use your electronic devices. "
-                f"I currently have access to these manuals:\n\n{manuals_list}\n\n"
-                "I can help you with:\n"
-                "- Understanding device features and specifications\n"
-                "- Troubleshooting common issues\n"
-                "- Setup and installation instructions\n"
-                "- Maintenance and care guidelines\n\n"
-                "Please specify which manual you'd like to learn about."
-            )
-            
-        return jsonify({
-            'response': response,
-            'sources': [],
-            'timestamp': time.time()
-        })
-    
-    # Check if we have any documents in the vector store
-    active_manuals = [m for m in doc_processor.metadata.values() if not m.get('is_deleted', False)]
-    
-    if not active_manuals:
-        return jsonify({
-            'response': (
-                "I don't have any manuals in my database yet. "
-                "To help you effectively, please upload your device's manual first. "
-                "Once uploaded, I can answer specific questions about your device."
-            ),
-            'sources': [],
-            'timestamp': time.time()
-        })
-    
-    # If brand/model are specified, verify they exist
-    if brand or model:
-        matching_manuals = [
-            m for m in active_manuals 
-            if (not brand or m.get('brand') == brand) and 
-               (not model or m.get('model') == model)
-        ]
-        
-        if not matching_manuals:
-            available_manuals = "\n".join([
-                f"- {m.get('brand', 'Unknown')} {m.get('model', 'Unknown')}"
-                for m in active_manuals
-            ])
             return jsonify({
                 'response': (
-                    f"I don't have a manual for {brand or ''} {model or ''}. "
-                    f"Here are the manuals I currently have:\n\n{available_manuals}\n\n"
-                    "Please select one of these manuals or upload a new one."
+                    "I don't have any manuals in my database yet. "
+                    "To help you effectively, please upload your device's manual first. "
+                    "Once uploaded, I can answer specific questions about your device."
                 ),
                 'sources': [],
                 'timestamp': time.time()
             })
-    
-    # Search for relevant context
-    context_docs = doc_processor.similarity_search(
-        query=user_message,
-        brand=brand,
-        model=model,
-        k=4,
-        include_deleted=False  # Never include deleted documents
-    )
-    
-    # If no relevant context found
-    if not context_docs:
+        
+        # If brand/model are specified, verify they exist
         if brand or model:
-            return jsonify({
-                'response': (
-                    f"I couldn't find relevant information about that in the "
-                    f"{brand or ''} {model or ''} manual. Could you rephrase your question?"
-                ),
-                'sources': [],
-                'timestamp': time.time()
-            })
-        else:
-            manuals_list = "\n".join([
-                f"- {m.get('brand', 'Unknown')} {m.get('model', 'Unknown')}"
-                for m in active_manuals
-            ])
-            return jsonify({
-                'response': (
-                    "I couldn't find relevant information about that. "
-                    f"I have these manuals available:\n\n{manuals_list}\n\n"
-                    "Please specify which manual you'd like to learn about."
-                ),
-                'sources': [],
-                'timestamp': time.time()
-            })
-    
-    # Organize context by manual
-    manual_contexts = {}
-    for doc in context_docs:
-        manual_key = f"{doc.metadata.get('brand', 'Unknown')} {doc.metadata.get('model', 'Unknown')}"
-        if manual_key not in manual_contexts:
-            manual_contexts[manual_key] = {
-                'brand': doc.metadata.get('brand', 'Unknown'),
-                'model': doc.metadata.get('model', 'Unknown'),
-                'docs': []
-            }
-        manual_contexts[manual_key]['docs'].append(doc)
-    
-    # Format context with clear manual separation and metadata
-    context_text = ""
-    for manual_key, manual_data in manual_contexts.items():
-        context_text += f"\n## Manual Information:\n"
-        context_text += f"Brand: {manual_data['brand']}\n"
-        context_text += f"Model: {manual_data['model']}\n\n"
-        context_text += f"Content from {manual_key} manual:\n"
+            matching_manuals = [
+                m for m in active_manuals 
+                if (not brand or m.get('brand') == brand) and 
+                   (not model or m.get('model') == model)
+            ]
+            
+            if not matching_manuals:
+                available_manuals = "\n".join([
+                    f"- {m.get('brand', 'Unknown')} {m.get('model', 'Unknown')}"
+                    for m in active_manuals
+                ])
+                return jsonify({
+                    'response': (
+                        f"I don't have a manual for {brand or ''} {model or ''}. "
+                        f"Here are the manuals I currently have:\n\n{available_manuals}\n\n"
+                        "Please select one of these manuals or upload a new one."
+                    ),
+                    'sources': [],
+                    'timestamp': time.time()
+                })
         
-        # Sort documents by page number for better context flow
-        sorted_docs = sorted(manual_data['docs'], key=lambda x: x.metadata.get('page', 0))
-        for doc in sorted_docs:
-            context_text += f"\nPage {doc.metadata.get('page', 'N/A')}:\n{doc.page_content}\n"
+        # Search for relevant context
+        context_docs = doc_processor.similarity_search(
+            query=user_message,
+            brand=brand,
+            model=model,
+            k=4,
+            include_deleted=False  # Never include deleted documents
+        )
         
-        context_text += "\n---\n"  # Add separator between manuals
-    
-    # Generate a response using the LLM
-    response_data = llm_service.generate_response(
-        question=user_message,
-        context_docs=context_docs,
-        brand=brand,
-        model=model,
-        use_fallback=False  # Never use fallback if we have documents
-    )
-    
-    # Add timestamp to the response
-    response_data['timestamp'] = time.time()
-    
-    return jsonify(response_data)
+        # If no relevant context found
+        if not context_docs:
+            if brand or model:
+                return jsonify({
+                    'response': (
+                        f"I couldn't find relevant information about that in the "
+                        f"{brand or ''} {model or ''} manual. Could you rephrase your question?"
+                    ),
+                    'sources': [],
+                    'timestamp': time.time()
+                })
+            else:
+                manuals_list = "\n".join([
+                    f"- {m.get('brand', 'Unknown')} {m.get('model', 'Unknown')}"
+                    for m in active_manuals
+                ])
+                return jsonify({
+                    'response': (
+                        "I couldn't find relevant information about that. "
+                        f"I have these manuals available:\n\n{manuals_list}\n\n"
+                        "Please specify which manual you'd like to learn about."
+                    ),
+                    'sources': [],
+                    'timestamp': time.time()
+                })
+        
+        # Organize context by manual
+        manual_contexts = {}
+        for doc in context_docs:
+            manual_key = f"{doc.metadata.get('brand', 'Unknown')} {doc.metadata.get('model', 'Unknown')}"
+            if manual_key not in manual_contexts:
+                manual_contexts[manual_key] = {
+                    'brand': doc.metadata.get('brand', 'Unknown'),
+                    'model': doc.metadata.get('model', 'Unknown'),
+                    'docs': []
+                }
+            manual_contexts[manual_key]['docs'].append(doc)
+        
+        # Format context with clear manual separation and metadata
+        context_text = ""
+        for manual_key, manual_data in manual_contexts.items():
+            context_text += f"\n## Manual Information:\n"
+            context_text += f"Brand: {manual_data['brand']}\n"
+            context_text += f"Model: {manual_data['model']}\n\n"
+            context_text += f"Content from {manual_key} manual:\n"
+            
+            # Sort documents by page number for better context flow
+            sorted_docs = sorted(manual_data['docs'], key=lambda x: x.metadata.get('page', 0))
+            for doc in sorted_docs:
+                context_text += f"\nPage {doc.metadata.get('page', 'N/A')}:\n{doc.page_content}\n"
+            
+            context_text += "\n---\n"  # Add separator between manuals
+        
+        # Generate a response using the LLM
+        response_data = llm_service.generate_response(
+            question=user_message,
+            context_docs=context_docs,
+            brand=brand,
+            model=model,
+            use_fallback=False  # Never use fallback if we have documents
+        )
+        
+        # Translate the response if needed
+        if response_language != 'en':
+            try:
+                response_data['response'] = translator.translate(
+                    response_data['response'],
+                    dest=response_language
+                ).text
+            except Exception as e:
+                print(f"Translation error: {str(e)}")
+                # Continue with English if translation fails
+        
+        # Add timestamp to the response
+        response_data['timestamp'] = time.time()
+        
+        return jsonify(response_data)
+        
+    except Exception as e:
+        print(f"Error in chat endpoint: {str(e)}")
+        error_message = "Sorry, I encountered an error while processing your request."
+        
+        # Translate error message if needed
+        if response_language != 'en':
+            try:
+                error_message = translator.translate(error_message, dest=response_language).text
+            except Exception as e:
+                print(f"Translation error: {str(e)}")
+                # Continue with English if translation fails
+        
+        return jsonify({
+            'response': error_message,
+            'sources': [],
+            'timestamp': time.time()
+        }), 500
 
 @app.route('/api/upload', methods=['POST'])
 def upload_file():
@@ -219,19 +264,19 @@ def upload_file():
     try:
         if 'file' not in request.files:
             print("Error: No file part in request")
-            return jsonify({'error': 'No file part'}), 400
+            return jsonify({'success': False, 'error': 'No file part'}), 400
         
         file = request.files['file']
         
         if file.filename == '':
             print("Error: No selected file")
-            return jsonify({'error': 'No selected file'}), 400
+            return jsonify({'success': False, 'error': 'No selected file'}), 400
         
         # Initialize empty metadata - will be extracted from document
         metadata = {
             'brand': 'Unknown',
             'model': 'Unknown',
-            'language': 'English'  # Default language
+            'language': 'en'  # Default language
         }
         
         # Debug: Print initial info
@@ -252,12 +297,16 @@ def upload_file():
             # Get the stored metadata with extracted information
             file_metadata = doc_processor.metadata[file_id]
             
+            # Convert timestamp to milliseconds for JavaScript
+            timestamp = int(datetime.fromisoformat(file_metadata['timestamp']).timestamp() * 1000)
+            
             # Prepare response with only extracted metadata
             response_data = {
                 'success': True,
                 'file_id': file_id,
                 'filename': file_metadata['filename'],
-                'timestamp': file_metadata['timestamp'],
+                'timestamp': timestamp,
+                'language': file_metadata.get('language', 'en'),
                 'message': f'Successfully uploaded and processed {file_metadata["filename"]}'
             }
             
@@ -272,6 +321,7 @@ def upload_file():
             print(f"Error processing file: {str(e)}")
             print(traceback.format_exc())
             return jsonify({
+                'success': False,
                 'error': f'Error processing file: {str(e)}'
             }), 500
         finally:
@@ -287,6 +337,7 @@ def upload_file():
         print(f"Unexpected error in upload_file: {str(e)}")
         print(traceback.format_exc())
         return jsonify({
+            'success': False,
             'error': f'Server error: {str(e)}'
         }), 500
 
