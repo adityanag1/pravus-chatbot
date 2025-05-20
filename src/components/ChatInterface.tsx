@@ -1,11 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { 
   Box, 
-  Container, 
   TextField, 
   Button, 
   Typography, 
-  Paper, 
   AppBar, 
   Toolbar,
   IconButton,
@@ -16,10 +14,6 @@ import {
   CircularProgress,
   PaletteMode,
   Drawer,
-  List,
-  ListItem,
-  ListItemText,
-  ListItemIcon,
   Divider,
   useMediaQuery,
   useTheme

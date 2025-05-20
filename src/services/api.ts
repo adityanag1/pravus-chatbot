@@ -44,18 +44,14 @@ export interface ManualMetadata {
 /**
  * Send a message to the backend and get a response
  */
-export const sendMessage = async (
-  message: string,
-  brand?: string,
-  model?: string
-): Promise<ChatResponse> => {
+export const sendMessage = async (message: string): Promise<ChatResponse> => {
   try {
     const response = await fetch(`${API_URL}/chat`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ message, brand, model }),
+      body: JSON.stringify({ message }),
     });
 
     if (!response.ok) {

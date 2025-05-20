@@ -11,10 +11,7 @@ function App() {
     palette: {
       mode,
       primary: {
-        main: mode === 'dark' ? '#10a37f' : '#10a37f', // ChatGPT green
-      },
-      secondary: {
-        main: '#f50057',
+        main: '#10a37f', // ChatGPT green
       },
       background: {
         default: mode === 'dark' ? '#343541' : '#ffffff',
@@ -26,12 +23,6 @@ function App() {
     },
     typography: {
       fontFamily: '"Söhne", "ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "Roboto", sans-serif',
-      h6: {
-        fontWeight: 600,
-      },
-      body1: {
-        fontSize: '1rem',
-      },
     },
     shape: {
       borderRadius: 8,
