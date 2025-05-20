@@ -21,25 +21,46 @@ from config import (
 )
 
 class SimpleEmbeddings:
-    """A simple embedding class using TF-IDF from scikit-learn."""
+    """A simple embedding class using TF-IDF from scikit-learn with enhanced preprocessing."""
     
     def __init__(self):
         self.vectorizer = TfidfVectorizer(
             max_features=768,  # Match FAISS dimension
-            stop_words='english'
+            stop_words='english',
+            strip_accents='unicode',
+            norm='l2',
+            sublinear_tf=True,  # Apply sublinear scaling to term frequencies
+            lowercase=True
         )
         self.fitted = False
         self.documents = []
     
+    def preprocess_text(self, text):
+        """Apply text preprocessing."""
+        if not text:
+            return ""
+        
+        # Remove excessive whitespace
+        text = ' '.join(text.split())
+        
+        # Basic cleaning
+        text = text.replace('\n', ' ')
+        text = text.replace('\t', ' ')
+        
+        return text
+    
     def fit(self, texts):
-        """Fit the vectorizer on texts."""
+        """Fit the vectorizer on texts with preprocessing."""
         # Ensure we have texts to fit on
         if not texts or len(texts) == 0:
             # Create a fallback text if none exists
             texts = ["dummy document for initialization"]
         
+        # Preprocess all texts
+        processed_texts = [self.preprocess_text(text) for text in texts]
+        
         try:
-            self.vectorizer.fit(texts)
+            self.vectorizer.fit(processed_texts)
             self.fitted = True
             print(f"Successfully fitted vectorizer on {len(texts)} texts")
         except Exception as e:
@@ -47,7 +68,7 @@ class SimpleEmbeddings:
             raise
     
     def embed_documents(self, texts):
-        """Convert documents to vector embeddings."""
+        """Convert documents to vector embeddings with enhanced preprocessing."""
         if not texts or len(texts) == 0:
             print("Warning: No texts to embed")
             # Return a zero vector
@@ -61,8 +82,11 @@ class SimpleEmbeddings:
         self.documents.extend(texts)
         
         try:
+            # Preprocess all texts
+            processed_texts = [self.preprocess_text(text) for text in texts]
+            
             # Get TF-IDF vectors and convert to dense numpy array
-            vectors = self.vectorizer.transform(texts).toarray()
+            vectors = self.vectorizer.transform(processed_texts).toarray()
             
             # Safety check for empty vectors
             if vectors.shape[1] < 768:
@@ -71,9 +95,10 @@ class SimpleEmbeddings:
                 padded[:, :vectors.shape[1]] = vectors
                 vectors = padded
                 
-            # Normalize vectors to unit length (cosine similarity)
+            # Enhanced normalization with epsilon to avoid division by zero
+            epsilon = 1e-6
             norms = np.linalg.norm(vectors, axis=1, keepdims=True)
-            norms[norms == 0] = 1  # Avoid division by zero
+            norms[norms < epsilon] = epsilon  # Avoid division by zero more robustly
             normalized_vectors = vectors / norms
             
             return normalized_vectors
@@ -82,7 +107,7 @@ class SimpleEmbeddings:
             raise
     
     def embed_query(self, text):
-        """Convert query to vector embedding."""
+        """Convert query to vector embedding with enhanced preprocessing."""
         if not text:
             print("Warning: Empty query text")
             return np.zeros(768, dtype=np.float32)
@@ -97,8 +122,11 @@ class SimpleEmbeddings:
                 self.fit(self.documents)
         
         try:
+            # Preprocess query text
+            processed_text = self.preprocess_text(text)
+            
             # Get TF-IDF vector for query and convert to dense numpy array
-            vector = self.vectorizer.transform([text]).toarray()[0]
+            vector = self.vectorizer.transform([processed_text]).toarray()[0]
             
             # Safety check for vector size
             if len(vector) < 768:
@@ -107,10 +135,11 @@ class SimpleEmbeddings:
                 padded[:len(vector)] = vector
                 vector = padded
                 
-            # Normalize vector to unit length
+            # Enhanced normalization with epsilon
+            epsilon = 1e-6
             norm = np.linalg.norm(vector)
-            if norm == 0:
-                return vector  # Return zero vector if norm is zero
+            if norm < epsilon:
+                return vector  # Return zero vector if norm is too small
             return vector / norm
         except Exception as e:
             print(f"Error embedding query: {str(e)}")
@@ -273,26 +302,56 @@ class DocumentProcessor:
             if not pages:
                 raise ValueError("No content found in PDF")
             
-            # Split into chunks
+            # Enhanced text splitting with better chunking strategy
             text_splitter = RecursiveCharacterTextSplitter(
                 chunk_size=DEFAULT_CHUNK_SIZE,
-                chunk_overlap=DEFAULT_CHUNK_OVERLAP
+                chunk_overlap=DEFAULT_CHUNK_OVERLAP,
+                length_function=len,
+                separators=["\n\n", "\n", ".", "!", "?", ";", ":", " ", ""],  # Order matters
+                keep_separator=True
             )
             
             # Process each page and maintain metadata
             all_chunks = []
             for i, page in enumerate(pages):
-                chunks = text_splitter.split_documents([page])
-                for chunk in chunks:
-                    # Update chunk metadata
+                # Extract and clean the text
+                page_text = page.page_content
+                
+                # Preserve important formatting
+                page_text = page_text.replace('\n\n', '[PARA]')  # Mark paragraphs
+                page_text = page_text.replace('\n', ' ')  # Replace single newlines
+                page_text = page_text.replace('[PARA]', '\n\n')  # Restore paragraphs
+                
+                # Create the page document with cleaned text
+                page_doc = Document(
+                    page_content=page_text,
+                    metadata=page.metadata
+                )
+                
+                # Split into chunks
+                chunks = text_splitter.split_documents([page_doc])
+                
+                for j, chunk in enumerate(chunks):
+                    # Enhanced metadata
                     chunk.metadata.update({
                         'file_id': file_id,
                         'page': i + 1,
+                        'chunk': j + 1,
+                        'total_chunks_in_page': len(chunks),
                         'filename': os.path.basename(file_path),
                         'brand': metadata.get('brand', 'Unknown'),
                         'model': metadata.get('model', 'Unknown'),
-                        'timestamp': datetime.now().isoformat()
+                        'timestamp': datetime.now().isoformat(),
+                        'is_start_of_page': j == 0,
+                        'is_end_of_page': j == len(chunks) - 1
                     })
+                    
+                    # Add context from adjacent chunks if available
+                    if j > 0:
+                        chunk.metadata['prev_chunk_preview'] = chunks[j-1].page_content[-100:]
+                    if j < len(chunks) - 1:
+                        chunk.metadata['next_chunk_preview'] = chunks[j+1].page_content[:100]
+                    
                     all_chunks.append(chunk)
             
             # Get embeddings for all chunks at once
@@ -306,7 +365,7 @@ class DocumentProcessor:
             start_idx = len(self.documents)
             self.documents.extend(all_chunks)
             
-            # Store metadata
+            # Enhanced metadata storage
             self.metadata[file_id] = {
                 'filename': os.path.basename(file_path),
                 'brand': metadata.get('brand', 'Unknown'),
@@ -315,7 +374,9 @@ class DocumentProcessor:
                 'num_pages': len(pages),
                 'num_chunks': len(all_chunks),
                 'start_idx': start_idx,
-                'end_idx': start_idx + len(all_chunks)
+                'end_idx': start_idx + len(all_chunks),
+                'chunks_per_page': [len(text_splitter.split_documents([page])) for page in pages],
+                'total_tokens': sum(len(chunk.page_content.split()) for chunk in all_chunks)
             }
             
             # Save state
@@ -409,7 +470,7 @@ class DocumentProcessor:
         include_deleted: bool = False
     ) -> List[Document]:
         """
-        Search for similar documents to the query.
+        Search for similar documents to the query with enhanced context awareness.
         
         Args:
             query: The search query
@@ -424,11 +485,14 @@ class DocumentProcessor:
         if not self.documents:
             return []
             
+        # Clean and preprocess the query
+        query = self.embeddings.preprocess_text(query)
+            
         # Embed the query
         query_embedding = self.embeddings.embed_query(query)
         
-        # Search the index - get more results for filtering and grouping
-        search_k = min(k * 8, len(self.documents))  # Increase search scope significantly
+        # Search the index - get more results for filtering and context
+        search_k = min(k * 10, len(self.documents))  # Increase search scope for better context
         D, I = self.index.search(
             np.array([query_embedding], dtype=np.float32), 
             k=search_k
@@ -437,43 +501,78 @@ class DocumentProcessor:
         # Create a mapping of document indices to their distances
         distance_map = {idx: dist for idx, dist in zip(I[0], D[0])}
         
-        # Get the documents for the indices and track their original indices
+        # Get the documents for the indices with their scores
         docs_with_scores = []
         for i, doc_idx in enumerate(I[0]):
             if doc_idx < len(self.documents):
-                docs_with_scores.append((self.documents[doc_idx], D[0][i]))
+                doc = self.documents[doc_idx]
+                score = D[0][i]
+                
+                # Skip deleted documents unless explicitly included
+                file_id = doc.metadata.get('file_id')
+                if not include_deleted and file_id and self.metadata.get(file_id, {}).get('is_deleted', False):
+                    continue
+                    
+                # Apply brand/model filters if provided
+                if brand and doc.metadata.get('brand') != brand:
+                    continue
+                if model and doc.metadata.get('model') != model:
+                    continue
+                
+                docs_with_scores.append((doc, score))
         
-        # Group documents by manual
+        # Group documents by manual and page
         manual_groups = {}
         for doc, score in docs_with_scores:
             file_id = doc.metadata.get('file_id')
-            
-            # Skip deleted documents unless explicitly included
-            if not include_deleted and file_id and self.metadata.get(file_id, {}).get('is_deleted', False):
-                continue
-                
-            # Apply brand/model filters if provided
-            if brand and doc.metadata.get('brand') != brand:
-                continue
-            if model and doc.metadata.get('model') != model:
-                continue
-            
+            page = doc.metadata.get('page')
             manual_key = f"{doc.metadata.get('brand', 'Unknown')} {doc.metadata.get('model', 'Unknown')}"
+            page_key = f"{manual_key}_page_{page}"
+            
             if manual_key not in manual_groups:
-                manual_groups[manual_key] = []
-            manual_groups[manual_key].append((doc, score))
+                manual_groups[manual_key] = {}
+            if page_key not in manual_groups[manual_key]:
+                manual_groups[manual_key][page_key] = []
+            
+            manual_groups[manual_key][page_key].append((doc, score))
         
-        # Sort documents within each manual group by relevance score
-        for group in manual_groups.values():
-            group.sort(key=lambda x: x[1])  # Sort by distance score
+        # Sort documents within each page by relevance score
+        for manual in manual_groups.values():
+            for page_docs in manual.values():
+                page_docs.sort(key=lambda x: x[1])  # Sort by distance score
         
-        # Select top documents from each manual group
+        # Select top documents ensuring context
         result_docs = []
         if manual_groups:
+            # Calculate how many docs to take from each manual
             docs_per_manual = max(2, k // len(manual_groups))
             
-            for group in manual_groups.values():
-                result_docs.extend([doc for doc, _ in group[:docs_per_manual]])
+            for manual_key, manual in manual_groups.items():
+                manual_docs = []
+                
+                # Sort pages by their best matching document score
+                sorted_pages = sorted(
+                    manual.items(),
+                    key=lambda x: min(doc[1] for doc in x[1])  # Use best score from each page
+                )
+                
+                for page_key, page_docs in sorted_pages:
+                    # Get the best matching chunks from this page
+                    for doc, score in page_docs:
+                        # Add context from surrounding chunks if available
+                        if doc.metadata.get('prev_chunk_preview'):
+                            doc.metadata['context_before'] = doc.metadata['prev_chunk_preview']
+                        if doc.metadata.get('next_chunk_preview'):
+                            doc.metadata['context_after'] = doc.metadata['next_chunk_preview']
+                        
+                        manual_docs.append(doc)
+                        if len(manual_docs) >= docs_per_manual:
+                            break
+                    
+                    if len(manual_docs) >= docs_per_manual:
+                        break
+                
+                result_docs.extend(manual_docs)
                 
                 if len(result_docs) >= k:
                     break
