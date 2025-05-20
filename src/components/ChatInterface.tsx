@@ -16,7 +16,13 @@ import {
   Drawer,
   Divider,
   useMediaQuery,
-  useTheme
+  useTheme,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  Rating,
+  ButtonGroup
 } from '@mui/material';
 import { 
   Send as SendIcon, 
@@ -26,7 +32,8 @@ import {
   Brightness4 as DarkModeIcon,
   Brightness7 as LightModeIcon,
   Delete as DeleteIcon,
-  Refresh as RefreshIcon
+  Refresh as RefreshIcon,
+  Star as StarIcon
 } from '@mui/icons-material';
 // @ts-ignore
 import ReactMarkdown from 'react-markdown';
@@ -166,11 +173,13 @@ interface ChatInterfaceProps {
   mode: PaletteMode;
 }
 
-// Message interface
+// Message interface with feedback
 interface Message {
   id: number;
   text: string;
   sender: 'user' | 'bot';
+  showFeedback?: boolean;
+  feedbackGiven?: boolean;
 }
 
 // Session storage keys
@@ -184,6 +193,95 @@ const SESSION_KEYS = {
 // Generate a unique session ID
 const generateSessionId = () => {
   return `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+};
+
+// Feedback Dialog Props
+interface FeedbackDialogProps {
+  open: boolean;
+  onClose: () => void;
+  onSubmit: (rating: number) => void;
+}
+
+// Rating Dialog Component
+const FeedbackDialog: React.FC<FeedbackDialogProps> = ({ open, onClose, onSubmit }) => {
+  const [rating, setRating] = useState<number | null>(null);
+
+  const handleSubmit = () => {
+    if (rating) {
+      onSubmit(rating);
+      onClose();
+    }
+  };
+
+  return (
+    <Dialog open={open} onClose={onClose}>
+      <DialogTitle>Rate the Response</DialogTitle>
+      <DialogContent>
+        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', py: 2 }}>
+          <Typography component="legend">How helpful was this response?</Typography>
+          <Rating
+            value={rating}
+            onChange={(event, newValue) => {
+              setRating(newValue);
+            }}
+            size="large"
+            sx={{ mt: 2 }}
+          />
+        </Box>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={handleSubmit} disabled={!rating} variant="contained">
+          Submit
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+};
+
+// Ticket Dialog Props
+interface TicketDialogProps {
+  open: boolean;
+  onClose: () => void;
+  onSubmit: (description: string) => void;
+}
+
+// Ticket Dialog Component
+const TicketDialog: React.FC<TicketDialogProps> = ({ open, onClose, onSubmit }) => {
+  const [description, setDescription] = useState('');
+
+  const handleSubmit = () => {
+    if (description.trim()) {
+      onSubmit(description);
+      onClose();
+    }
+  };
+
+  return (
+    <Dialog open={open} onClose={onClose}>
+      <DialogTitle>Create Support Ticket</DialogTitle>
+      <DialogContent>
+        <Typography sx={{ mb: 2 }}>
+          Please describe what you were looking for and why the response wasn't helpful.
+        </Typography>
+        <TextField
+          autoFocus
+          multiline
+          rows={4}
+          fullWidth
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="Describe your issue..."
+        />
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={handleSubmit} disabled={!description.trim()} variant="contained">
+          Submit Ticket
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
 };
 
 // Main component
@@ -225,6 +323,10 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+
+  const [ratingDialogOpen, setRatingDialogOpen] = useState(false);
+  const [ticketDialogOpen, setTicketDialogOpen] = useState(false);
+  const [currentMessageId, setCurrentMessageId] = useState<number | null>(null);
 
   // Save messages to session storage whenever they change
   useEffect(() => {
@@ -277,7 +379,44 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  // Handle message submission
+  // Handle feedback response
+  const handleFeedback = (messageId: number, helpful: boolean) => {
+    setCurrentMessageId(messageId);
+    if (helpful) {
+      setRatingDialogOpen(true);
+    } else {
+      setTicketDialogOpen(true);
+    }
+    
+    // Mark feedback as given
+    setMessages(prev => prev.map(msg => 
+      msg.id === messageId ? { ...msg, feedbackGiven: true } : msg
+    ));
+  };
+
+  // Handle rating submission
+  const handleRatingSubmit = (rating: number) => {
+    console.log(`Rating submitted for message ${currentMessageId}: ${rating}`);
+    // Here you would typically send this to your backend
+    setUploadSnackbarOpen(true);
+    setUploadStatus({
+      message: 'Thank you for your feedback!',
+      severity: 'success'
+    });
+  };
+
+  // Handle ticket submission
+  const handleTicketSubmit = (description: string) => {
+    console.log(`Ticket submitted for message ${currentMessageId}: ${description}`);
+    // Here you would typically send this to your backend
+    setUploadSnackbarOpen(true);
+    setUploadStatus({
+      message: 'Ticket created successfully. Our team will look into it.',
+      severity: 'success'
+    });
+  };
+
+  // Modify the message sending logic to include feedback option
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputValue.trim()) return;
@@ -293,13 +432,14 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
     setIsProcessing(true);
 
     try {
-      // Send message to backend
       const response = await apiService.sendMessage(inputValue);
       
       const newBotMessage: Message = {
         id: messages.length + 2,
         text: response.response,
         sender: 'bot',
+        showFeedback: true,
+        feedbackGiven: false
       };
       
       setMessages(prev => [...prev, newBotMessage]);
@@ -310,6 +450,8 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
         id: messages.length + 2,
         text: "Sorry, I'm having trouble connecting to the server. Please try again later.",
         sender: 'bot',
+        showFeedback: true,
+        feedbackGiven: false
       };
       
       setMessages(prev => [...prev, errorMessage]);
@@ -740,7 +882,32 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
               <BotMessage key={message.id}>
                 <MessageContent>
                   <Avatar>P</Avatar>
-                  <FormattedMessage text={message.text} />
+                  <Box sx={{ width: '100%' }}>
+                    <FormattedMessage text={message.text} />
+                    {message.showFeedback && !message.feedbackGiven && (
+                      <Box sx={{ mt: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <Typography variant="body2" color="text.secondary">
+                          Did this help?
+                        </Typography>
+                        <ButtonGroup size="small">
+                          <Button
+                            onClick={() => handleFeedback(message.id, true)}
+                            variant="outlined"
+                            color="primary"
+                          >
+                            Yes
+                          </Button>
+                          <Button
+                            onClick={() => handleFeedback(message.id, false)}
+                            variant="outlined"
+                            color="error"
+                          >
+                            No
+                          </Button>
+                        </ButtonGroup>
+                      </Box>
+                    )}
+                  </Box>
                 </MessageContent>
               </BotMessage>
             )
@@ -840,6 +1007,18 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
           {uploadStatus.message}
         </Alert>
       </Snackbar>
+
+      {/* Feedback Dialogs */}
+      <FeedbackDialog
+        open={ratingDialogOpen}
+        onClose={() => setRatingDialogOpen(false)}
+        onSubmit={handleRatingSubmit}
+      />
+      <TicketDialog
+        open={ticketDialogOpen}
+        onClose={() => setTicketDialogOpen(false)}
+        onSubmit={handleTicketSubmit}
+      />
     </Box>
   );
 };
