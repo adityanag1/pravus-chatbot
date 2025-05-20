@@ -8,8 +8,8 @@ export interface ChatResponse {
   response: string;
   sources?: Array<{
     filename: string;
-    brand: string;
-    model: string;
+    brand?: string;
+    model?: string;
     page: number | string;
   }>;
   timestamp: number;
@@ -19,16 +19,16 @@ export interface FileUploadResponse {
   success: boolean;
   file_id: string;
   filename: string;
-  brand: string;
-  model: string;
+  brand?: string;
+  model?: string;
   timestamp: string;
   message: string;
 }
 
 export interface FileData {
   name: string;
-  brand: string;
-  model: string;
+  brand?: string;
+  model?: string;
   timestamp: string | number;
   file_id: string;
 }
@@ -66,22 +66,12 @@ export const sendMessage = async (message: string): Promise<ChatResponse> => {
 };
 
 /**
- * Upload a file to the backend with metadata
+ * Upload a file to the backend
  */
-export const uploadFile = async (
-  file: File,
-  metadata: ManualMetadata
-): Promise<FileUploadResponse> => {
+export const uploadFile = async (file: File): Promise<FileUploadResponse> => {
   try {
     const formData = new FormData();
     formData.append('file', file);
-    
-    // Add metadata to form data
-    Object.entries(metadata).forEach(([key, value]) => {
-      if (value) {
-        formData.append(key, value);
-      }
-    });
 
     const response = await fetch(`${API_URL}/upload`, {
       method: 'POST',

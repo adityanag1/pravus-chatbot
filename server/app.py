@@ -214,7 +214,7 @@ def chat():
 @app.route('/api/upload', methods=['POST'])
 def upload_file():
     """
-    Handle file uploads with metadata
+    Handle file uploads with automatic metadata extraction
     """
     try:
         if 'file' not in request.files:
@@ -227,14 +227,15 @@ def upload_file():
             print("Error: No selected file")
             return jsonify({'error': 'No selected file'}), 400
         
-        # Get metadata from form fields
-        metadata = {}
-        for field in MANUAL_FIELDS:
-            if field in request.form:
-                metadata[field] = request.form[field]
+        # Initialize empty metadata - will be extracted from document
+        metadata = {
+            'brand': 'Unknown',
+            'model': 'Unknown',
+            'language': 'English'  # Default language
+        }
         
-        # Debug: Print metadata
-        print(f"Processing file: {file.filename} with metadata: {metadata}")
+        # Debug: Print initial info
+        print(f"Processing file: {file.filename}")
         
         # Save file to a temporary location
         filename = secure_filename(file.filename)
@@ -245,21 +246,28 @@ def upload_file():
         print(f"File saved temporarily at: {temp_path}")
         
         try:
-            # Process the PDF and add to vector store
+            # Process the PDF and add to vector store - metadata will be extracted automatically
             file_id = doc_processor.process_pdf(temp_path, metadata)
             
-            # Get the stored metadata
+            # Get the stored metadata with extracted information
             file_metadata = doc_processor.metadata[file_id]
             
-            return jsonify({
+            # Prepare response with only extracted metadata
+            response_data = {
                 'success': True,
                 'file_id': file_id,
                 'filename': file_metadata['filename'],
-                'brand': file_metadata.get('brand', 'Unknown'),
-                'model': file_metadata.get('model', 'Unknown'),
                 'timestamp': file_metadata['timestamp'],
                 'message': f'Successfully uploaded and processed {file_metadata["filename"]}'
-            })
+            }
+            
+            # Only include brand/model if they were extracted
+            if 'brand' in file_metadata and file_metadata['brand'] != 'Unknown':
+                response_data['brand'] = file_metadata['brand']
+            if 'model' in file_metadata and file_metadata['model'] != 'Unknown':
+                response_data['model'] = file_metadata['model']
+            
+            return jsonify(response_data)
         except Exception as e:
             print(f"Error processing file: {str(e)}")
             print(traceback.format_exc())
@@ -285,7 +293,7 @@ def upload_file():
 @app.route('/api/upload/bulk', methods=['POST'])
 def upload_bulk_files():
     """
-    Handle multiple file uploads with metadata
+    Handle multiple file uploads with automatic metadata extraction
     """
     try:
         if 'files[]' not in request.files:
@@ -303,14 +311,12 @@ def upload_bulk_files():
         
         for file in files:
             try:
-                # Get metadata from form fields - each file can have its own metadata
-                # with format: field_name_fileindex (e.g., brand_0, model_0)
-                file_index = files.index(file)
-                metadata = {}
-                for field in MANUAL_FIELDS:
-                    field_key = f"{field}_{file_index}"
-                    if field_key in request.form:
-                        metadata[field] = request.form[field_key]
+                # Initialize empty metadata - will be extracted from document
+                metadata = {
+                    'brand': 'Unknown',
+                    'model': 'Unknown',
+                    'language': 'English'  # Default language
+                }
                 
                 # Save file to a temporary location
                 filename = secure_filename(file.filename)
@@ -318,20 +324,27 @@ def upload_bulk_files():
                 temp_path = os.path.join(temp_dir, filename)
                 file.save(temp_path)
                 
-                # Process the PDF and add to vector store
+                # Process the PDF and add to vector store - metadata will be extracted automatically
                 file_id = doc_processor.process_pdf(temp_path, metadata)
                 
-                # Get the stored metadata
+                # Get the stored metadata with extracted information
                 file_metadata = doc_processor.metadata[file_id]
                 
-                results.append({
+                # Prepare result with only extracted metadata
+                result = {
                     'success': True,
                     'file_id': file_id,
                     'filename': file_metadata['filename'],
-                    'brand': file_metadata.get('brand', 'Unknown'),
-                    'model': file_metadata.get('model', 'Unknown'),
                     'timestamp': file_metadata['timestamp']
-                })
+                }
+                
+                # Only include brand/model if they were extracted
+                if 'brand' in file_metadata and file_metadata['brand'] != 'Unknown':
+                    result['brand'] = file_metadata['brand']
+                if 'model' in file_metadata and file_metadata['model'] != 'Unknown':
+                    result['model'] = file_metadata['model']
+                
+                results.append(result)
                 
                 # Clean up temporary file
                 if os.path.exists(temp_path):
@@ -371,13 +384,19 @@ def get_files():
     # Convert to the format expected by the frontend
     files = []
     for manual in manuals:
-        files.append({
+        file_data = {
             'name': manual['filename'],
-            'brand': manual.get('brand', 'Unknown'),
-            'model': manual.get('model', 'Unknown'),
             'timestamp': manual['timestamp'],
             'file_id': manual['file_id']
-        })
+        }
+        
+        # Only include brand/model if they exist and are not Unknown
+        if 'brand' in manual and manual['brand'] != 'Unknown':
+            file_data['brand'] = manual['brand']
+        if 'model' in manual and manual['model'] != 'Unknown':
+            file_data['model'] = manual['model']
+        
+        files.append(file_data)
     
     return jsonify({
         'files': files
@@ -395,8 +414,13 @@ def delete_file(file_id):
     # Get file info before deletion
     file_info = doc_processor.metadata[file_id]
     filename = file_info['filename']
-    brand = file_info.get('brand', 'Unknown')
-    model = file_info.get('model', 'Unknown')
+    
+    # Build response message with available metadata
+    message_parts = [filename]
+    if 'brand' in file_info and file_info['brand'] != 'Unknown':
+        message_parts.append(f"brand: {file_info['brand']}")
+    if 'model' in file_info and file_info['model'] != 'Unknown':
+        message_parts.append(f"model: {file_info['model']}")
     
     # Delete the file and all associated data
     success = doc_processor.delete_document(file_id)
@@ -405,25 +429,30 @@ def delete_file(file_id):
         # Check if database is now empty
         is_empty = doc_processor.is_db_empty()
         
-        return jsonify({
+        # Prepare response with only available metadata
+        response_data = {
             'success': True,
-            'message': f'Successfully deleted {filename} ({brand} {model}) and all associated data',
+            'message': f'Successfully deleted {" (".join(message_parts)})',
             'deleted_info': {
                 'file_id': file_id,
-                'filename': filename,
-                'brand': brand,
-                'model': model
+                'filename': filename
             },
             'database_empty': is_empty
-        })
+        }
+        
+        # Only include brand/model if they exist and are not Unknown
+        if 'brand' in file_info and file_info['brand'] != 'Unknown':
+            response_data['deleted_info']['brand'] = file_info['brand']
+        if 'model' in file_info and file_info['model'] != 'Unknown':
+            response_data['deleted_info']['model'] = file_info['model']
+        
+        return jsonify(response_data)
     else:
         return jsonify({
             'error': f'Failed to delete {filename}. The file may be in use or the system encountered an error.',
             'file_info': {
                 'file_id': file_id,
-                'filename': filename,
-                'brand': brand,
-                'model': model
+                'filename': filename
             }
         }), 500
 

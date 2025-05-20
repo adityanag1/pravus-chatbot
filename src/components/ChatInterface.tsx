@@ -286,23 +286,14 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
     }, 300);
 
     try {
-      // Create basic metadata - in a real app, you might want to prompt the user for this
-      const metadata: apiService.ManualMetadata = {
-        brand: 'Unknown',
-        model: 'Unknown',
-        product_type: '',
-        year: '',
-        language: 'English'
-      };
-
-      // Upload file to backend with metadata
-      const response = await apiService.uploadFile(file, metadata);
+      // Upload file to backend - metadata will be extracted automatically
+      const response = await apiService.uploadFile(file);
       
       // Update UI with the uploaded file
       const newFile: apiService.FileData = {
         name: response.filename,
-        brand: response.brand || 'Unknown',
-        model: response.model || 'Unknown',
+        brand: response.brand,
+        model: response.model,
         timestamp: response.timestamp || Date.now(),
         file_id: response.file_id
       };
@@ -508,7 +499,16 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
                       <Typography noWrap variant="body2" sx={{ fontWeight: 500 }}>
                         {file.name}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      {(file.brand || file.model) && 
+                       !(file.brand === 'Unknown' && file.model === 'Unknown') && (
+                        <Typography variant="caption" color="text.secondary">
+                          {[
+                            file.brand !== 'Unknown' ? file.brand : null,
+                            file.model !== 'Unknown' ? file.model : null
+                          ].filter(Boolean).join(' - ')}
+                        </Typography>
+                      )}
+                      <Typography variant="caption" color="text.secondary" display="block">
                         {formatTime(file.timestamp)}
                       </Typography>
                     </Box>

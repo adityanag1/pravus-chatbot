@@ -289,6 +289,84 @@ class DocumentProcessor:
         self._save_metadata()
         print("All state saved successfully")
     
+    def _extract_metadata_from_content(self, text: str) -> Dict[str, str]:
+        """Extract brand and model information from document content."""
+        metadata = {}
+        
+        try:
+            # Convert text to lowercase for easier matching
+            text_lower = text.lower()
+            
+            # Common brand indicators
+            brand_indicators = [
+                'manufacturer:', 'brand:', 'made by:', 'manufactured by:',
+                'company:', 'corporation:', 'inc.:', 'ltd.:'
+            ]
+            
+            # Common model indicators
+            model_indicators = [
+                'model:', 'model no:', 'model number:', 'product:', 
+                'product no:', 'type:', 'series:', 'ref:'
+            ]
+            
+            # Try to find brand
+            for indicator in brand_indicators:
+                if indicator in text_lower:
+                    # Find the line containing the indicator
+                    lines = text_lower.split('\n')
+                    for line in lines:
+                        if indicator in line:
+                            # Extract text after the indicator
+                            brand = line.split(indicator)[1].strip()
+                            # Clean up the brand name
+                            brand = brand.split()[0] if brand else None
+                            if brand and len(brand) > 2:  # Avoid single letters or empty strings
+                                metadata['brand'] = brand.title()
+                            break
+            
+            # Try to find model
+            for indicator in model_indicators:
+                if indicator in text_lower:
+                    # Find the line containing the indicator
+                    lines = text_lower.split('\n')
+                    for line in lines:
+                        if indicator in line:
+                            # Extract text after the indicator
+                            model = line.split(indicator)[1].strip()
+                            # Clean up the model name
+                            model = model.split()[0] if model else None
+                            if model and len(model) > 1:  # Avoid single letters
+                                metadata['model'] = model.upper()
+                            break
+            
+            # If still not found, try to find patterns in text
+            if 'brand' not in metadata or 'model' not in metadata:
+                # Look for common patterns in first few paragraphs
+                first_page = text[:1000]  # Look in first 1000 characters
+                
+                # Common patterns like "BrandName ModelXYZ" or "BrandName™ ModelXYZ"
+                import re
+                patterns = [
+                    r'([A-Z][a-zA-Z]+)[\s™®©]+([A-Z0-9-]+)',  # BrandName ModelXYZ
+                    r'([A-Z][a-zA-Z]+)[\s™®©]+([A-Z0-9-]+\s[A-Z0-9-]+)',  # BrandName Model XYZ
+                ]
+                
+                for pattern in patterns:
+                    matches = re.findall(pattern, first_page)
+                    if matches:
+                        potential_brand, potential_model = matches[0]
+                        if 'brand' not in metadata and len(potential_brand) > 2:
+                            metadata['brand'] = potential_brand
+                        if 'model' not in metadata and len(potential_model) > 1:
+                            metadata['model'] = potential_model.strip()
+                        break
+            
+            return metadata
+            
+        except Exception as e:
+            print(f"Error extracting metadata from content: {str(e)}")
+            return metadata
+
     def process_pdf(self, file_path: str, metadata: Dict) -> str:
         """Process a PDF file and add it to the vector store."""
         try:
@@ -301,6 +379,13 @@ class DocumentProcessor:
             
             if not pages:
                 raise ValueError("No content found in PDF")
+            
+            # Extract metadata from first page content
+            first_page_text = pages[0].page_content if pages else ""
+            extracted_metadata = self._extract_metadata_from_content(first_page_text)
+            
+            # Update metadata with extracted values
+            metadata.update(extracted_metadata)
             
             # Enhanced text splitting with better chunking strategy
             text_splitter = RecursiveCharacterTextSplitter(
