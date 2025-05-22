@@ -9,7 +9,6 @@ import {
   CircularProgress,
   Snackbar,
   Alert,
-  LinearProgress,
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -20,6 +19,30 @@ import * as apiService from '../services/api';
 const PageContainer = styled(Box)(({ theme }) => ({
   padding: theme.spacing(3),
   marginTop: '24px',
+  minHeight: '100vh',
+  background: theme.palette.mode === 'dark' 
+    ? 'linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 50%, #16213e 100%)'
+    : 'linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%)',
+  scrollBehavior: 'smooth',
+  // Custom scrollbar styling
+  '&::-webkit-scrollbar': {
+    width: '8px',
+  },
+  '&::-webkit-scrollbar-track': {
+    background: theme.palette.mode === 'dark' ? '#1a1a1a' : '#f1f1f1',
+    borderRadius: '10px',
+  },
+  '&::-webkit-scrollbar-thumb': {
+    background: theme.palette.mode === 'dark' 
+      ? 'linear-gradient(45deg, #667eea 0%, #764ba2 100%)'
+      : 'linear-gradient(45deg, #667eea 0%, #764ba2 100%)',
+    borderRadius: '10px',
+  },
+  '&::-webkit-scrollbar-thumb:hover': {
+    background: theme.palette.mode === 'dark' 
+      ? 'linear-gradient(45deg, #5a6fd8 0%, #6a4190 100%)'
+      : 'linear-gradient(45deg, #5a6fd8 0%, #6a4190 100%)',
+  },
 }));
 
 const ManualCard = styled(Card)(({ theme }) => ({
@@ -27,26 +50,60 @@ const ManualCard = styled(Card)(({ theme }) => ({
   height: '100%',
   display: 'flex',
   flexDirection: 'column',
-  transition: 'transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out',
+  borderRadius: '20px',
+  transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
   background: theme.palette.mode === 'dark' 
-    ? 'rgba(255, 255, 255, 0.03)' 
-    : theme.palette.background.paper,
+    ? 'linear-gradient(145deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.02) 100%)'
+    : 'rgba(255, 255, 255, 0.95)',
+  backdropFilter: 'blur(10px)',
   border: `1px solid ${theme.palette.mode === 'dark' 
     ? 'rgba(255, 255, 255, 0.1)' 
-    : 'rgba(0, 0, 0, 0.1)'}`,
+    : 'rgba(255, 255, 255, 0.2)'}`,
+  boxShadow: theme.palette.mode === 'dark'
+    ? '0 8px 32px rgba(0, 0, 0, 0.3)'
+    : '0 8px 32px rgba(0, 0, 0, 0.1)',
+  overflow: 'hidden',
+  position: 'relative',
+  '&::before': {
+    content: '""',
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: '2px',
+    background: theme.palette.mode === 'dark'
+      ? 'linear-gradient(90deg, #667eea 0%, #764ba2 50%, #f093fb 100%)'
+      : 'linear-gradient(90deg, #667eea 0%, #764ba2 50%, #f093fb 100%)',
+    opacity: 0,
+    transition: 'opacity 0.3s ease',
+  },
   '&:hover': {
-    transform: 'translateY(-4px)',
-    boxShadow: theme.shadows[4],
-    borderColor: theme.palette.primary.main,
+    transform: 'translateY(-8px) scale(1.02)',
+    boxShadow: theme.palette.mode === 'dark'
+      ? '0 20px 40px rgba(102, 126, 234, 0.3)'
+      : '0 20px 40px rgba(102, 126, 234, 0.2)',
+    '&::before': {
+      opacity: 1,
+    },
   },
 }));
 
-const LoadingContainer = styled(Box)({
+const LoadingContainer = styled(Box)(({ theme }) => ({
   display: 'flex',
   justifyContent: 'center',
   alignItems: 'center',
-  minHeight: '200px',
-});
+  minHeight: '50vh',
+  background: theme.palette.mode === 'dark' 
+    ? 'linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 50%, #16213e 100%)'
+    : 'linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%)',
+  borderRadius: '20px',
+  margin: theme.spacing(2),
+  '& .MuiCircularProgress-root': {
+    color: theme.palette.mode === 'dark' 
+      ? '#667eea' 
+      : '#764ba2',
+  },
+}));
 
 // Helper function to determine product type based on model number
 const getProductType = (model: string): string => {
@@ -68,7 +125,7 @@ const ManualScreen: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [uploadingManual, setUploadingManual] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [uploadProgress, setUploadProgress] = useState(0);
+
   const navigate = useNavigate();
 
   // Load cached manuals from the server
@@ -177,18 +234,6 @@ const ManualScreen: React.FC = () => {
         
         setUploadingManual(model);
         setError(null);
-        setUploadProgress(0);
-        
-        // Start progress simulation
-        const progressInterval = setInterval(() => {
-          setUploadProgress(prev => {
-            if (prev >= 90) {
-              clearInterval(progressInterval);
-              return 90;
-            }
-            return prev + 10;
-          });
-        }, 300);
 
         // Fetch the PDF file from the public directory
         const pdfResponse = await fetch(mapping.pdfPath);
@@ -226,33 +271,23 @@ const ManualScreen: React.FC = () => {
         // Update cached manuals set
         setCachedManuals(prev => new Set(prev).add(manualKey));
         
-        // Complete the progress bar
-        clearInterval(progressInterval);
-        setUploadProgress(100);
-        
-        // Navigate to chat interface after a brief delay to show completion
-        setTimeout(() => {
-          navigate(`/chat/${selectedLanguage}`, {
-            state: {
-              manual: {
-                ...manual,
-                pdfPath: mapping.pdfPath,
-                language: selectedLanguage,
-                file_id: uploadResponse.file_id
-              }
+        // Navigate to chat interface immediately
+        navigate(`/chat/${selectedLanguage}`, {
+          state: {
+            manual: {
+              ...manual,
+              pdfPath: mapping.pdfPath,
+              language: selectedLanguage,
+              file_id: uploadResponse.file_id
             }
-          });
-        }, 500);
+          }
+        });
 
       } catch (error) {
         console.error('Error uploading manual:', error);
         setError(t('notifications.uploadError'));
-        setUploadProgress(0);
       } finally {
-        setTimeout(() => {
-          setUploadingManual(null);
-          setUploadProgress(0);
-        }, 500);
+        setUploadingManual(null);
       }
     }
   };
@@ -271,48 +306,58 @@ const ManualScreen: React.FC = () => {
 
   return (
     <PageContainer>
-      <Container maxWidth="lg">
-        <Typography variant="h4" gutterBottom>
-          {t(`categories.${categoryId}`)}
-        </Typography>
-        <Typography variant="subtitle1" color="textSecondary" gutterBottom>
-          {t(`categories.${categoryId}_desc`)}
-        </Typography>
+              <Container maxWidth="lg">
+        <Box sx={{ 
+          textAlign: 'center', 
+          mb: 4,
+          p: 3,
+          borderRadius: '20px',
+          background: theme => theme.palette.mode === 'dark' 
+            ? 'rgba(255, 255, 255, 0.03)'
+            : 'rgba(255, 255, 255, 0.7)',
+          backdropFilter: 'blur(10px)',
+        }}>
+          <Typography 
+            variant="h3" 
+            gutterBottom
+            sx={{
+              background: theme => theme.palette.mode === 'dark'
+                ? 'linear-gradient(45deg, #667eea 0%, #764ba2 50%, #f093fb 100%)'
+                : 'linear-gradient(45deg, #667eea 0%, #764ba2 100%)',
+              WebkitBackgroundClip: 'text',
+              WebkitTextFillColor: 'transparent',
+              fontWeight: 'bold',
+              mb: 2,
+            }}
+          >
+            {t(`categories.${categoryId}`)}
+          </Typography>
+          <Typography 
+            variant="h6" 
+            sx={{ 
+              color: theme => theme.palette.mode === 'dark' ? '#b0b0b0' : '#666666',
+              fontWeight: 300,
+            }}
+          >
+            {t(`categories.${categoryId}_desc`)}
+          </Typography>
+        </Box>
 
-        {uploadProgress > 0 && (
-          <Box sx={{ width: '100%', mb: 2, position: 'relative' }}>
-            <LinearProgress 
-              variant="determinate" 
-              value={uploadProgress} 
-              color="primary" 
-              sx={{ height: 4 }}
-            />
-            <Typography 
-              variant="caption" 
-              sx={{ 
-                position: 'absolute', 
-                top: '50%', 
-                left: '50%', 
-                transform: 'translate(-50%, -50%)',
-                color: 'text.primary'
-              }}
-            >
-              {`${Math.round(uploadProgress)}%`}
-            </Typography>
-          </Box>
-        )}
+
 
         <Box 
           sx={{ 
             display: 'grid',
             gridTemplateColumns: {
               xs: '1fr',
-              sm: 'repeat(2, 1fr)',
-              md: 'repeat(3, 1fr)',
-              lg: 'repeat(4, 1fr)'
+              sm: 'repeat(auto-fit, minmax(300px, 1fr))',
+              md: 'repeat(auto-fit, minmax(280px, 1fr))',
+              lg: 'repeat(auto-fit, minmax(300px, 1fr))'
             },
-            gap: 3,
-            mt: 3
+            gap: { xs: 2, sm: 3, md: 4 },
+            mt: 4,
+            mb: 4,
+            px: { xs: 1, sm: 2 },
           }}
         >
           {manuals.map((manual, index) => {
@@ -343,14 +388,49 @@ const ManualScreen: React.FC = () => {
                 <Box sx={{ flexGrow: 1 }} />
                 <Button
                   variant="contained"
-                  color="primary"
                   fullWidth
-                  sx={{ mt: 2 }}
+                  sx={{ 
+                    mt: 2,
+                    borderRadius: '15px',
+                    height: '48px',
+                    background: !mapping || isUploading 
+                      ? theme => theme.palette.mode === 'dark' 
+                        ? 'rgba(255, 255, 255, 0.1)' 
+                        : 'rgba(0, 0, 0, 0.1)'
+                      : 'linear-gradient(45deg, #667eea 0%, #764ba2 100%)',
+                    color: !mapping || isUploading 
+                      ? theme => theme.palette.mode === 'dark' ? '#666' : '#999'
+                      : '#ffffff',
+                    fontWeight: 'bold',
+                    fontSize: '1rem',
+                    textTransform: 'none',
+                    boxShadow: !mapping || isUploading 
+                      ? 'none'
+                      : '0 4px 15px rgba(102, 126, 234, 0.4)',
+                    transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                    '&:hover': {
+                      background: !mapping || isUploading 
+                        ? theme => theme.palette.mode === 'dark' 
+                          ? 'rgba(255, 255, 255, 0.1)' 
+                          : 'rgba(0, 0, 0, 0.1)'
+                        : 'linear-gradient(45deg, #5a6fd8 0%, #6a4190 100%)',
+                      transform: !mapping || isUploading ? 'none' : 'translateY(-2px)',
+                      boxShadow: !mapping || isUploading 
+                        ? 'none'
+                        : '0 8px 25px rgba(102, 126, 234, 0.6)',
+                    },
+                    '&:disabled': {
+                      background: theme => theme.palette.mode === 'dark' 
+                        ? 'rgba(255, 255, 255, 0.05)' 
+                        : 'rgba(0, 0, 0, 0.05)',
+                      color: theme => theme.palette.mode === 'dark' ? '#444' : '#ccc',
+                    },
+                  }}
                   onClick={() => handleManualSelect(manual)}
                   disabled={!mapping || isUploading}
                 >
                   {isUploading ? (
-                    <CircularProgress size={24} color="inherit" />
+                    <CircularProgress size={24} sx={{ color: '#667eea' }} />
                   ) : isCached ? (
                     'Open Chat'
                   ) : mapping ? (
@@ -371,7 +451,23 @@ const ManualScreen: React.FC = () => {
         onClose={handleCloseError}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
-        <Alert onClose={handleCloseError} severity="error" sx={{ width: '100%' }}>
+        <Alert 
+          onClose={handleCloseError} 
+          severity="error" 
+          sx={{ 
+            width: '100%',
+            borderRadius: '15px',
+            backdropFilter: 'blur(10px)',
+            background: theme => theme.palette.mode === 'dark' 
+              ? 'rgba(244, 67, 54, 0.15)' 
+              : 'rgba(244, 67, 54, 0.1)',
+            border: '1px solid rgba(244, 67, 54, 0.3)',
+            color: theme => theme.palette.mode === 'dark' ? '#ff6b6b' : '#d32f2f',
+            '& .MuiAlert-icon': {
+              color: theme => theme.palette.mode === 'dark' ? '#ff6b6b' : '#d32f2f',
+            },
+          }}
+        >
           {error}
         </Alert>
       </Snackbar>

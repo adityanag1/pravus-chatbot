@@ -10,28 +10,52 @@ import ProductSearch from './components/ProductSearch';
 import ChatInterface from './components/ChatInterface';
 import ManualScreen from './components/ManualScreen';
 
-const RootContainer = styled(Box)({
+const RootContainer = styled(Box)(({ theme }) => ({
   display: 'flex',
   flexDirection: 'column',
   minHeight: '100vh',
   width: '100%',
-});
+  background: theme.palette.mode === 'dark' 
+    ? 'linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 50%, #16213e 100%)'
+    : 'linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%)',
+  position: 'relative',
+  overflow: 'hidden',
+}));
 
 const MainContent = styled(Box)(({ theme }) => ({
   flexGrow: 1,
   width: '100%',
-  marginTop: '55px',
+  marginTop: '64px',
   overflowX: 'hidden',
   overflowY: 'auto',
   WebkitOverflowScrolling: 'touch',
-  // Hide scrollbar completely
+  scrollBehavior: 'smooth',
+  position: 'relative',
+  // Beautiful custom scrollbar
   '&::-webkit-scrollbar': {
-    display: 'none',
-    width: 0,
+    width: '8px',
+  },
+  '&::-webkit-scrollbar-track': {
+    background: theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)',
+    borderRadius: '10px',
+  },
+  '&::-webkit-scrollbar-thumb': {
+    background: theme.palette.mode === 'dark' 
+      ? 'linear-gradient(45deg, #667eea 0%, #764ba2 100%)'
+      : 'linear-gradient(45deg, #667eea 0%, #764ba2 100%)',
+    borderRadius: '10px',
+    transition: 'all 0.3s ease',
+  },
+  '&::-webkit-scrollbar-thumb:hover': {
+    background: theme.palette.mode === 'dark' 
+      ? 'linear-gradient(45deg, #5a6fd8 0%, #6a4190 100%)'
+      : 'linear-gradient(45deg, #5a6fd8 0%, #6a4190 100%)',
   },
   // Firefox
-  scrollbarWidth: 'none',
-  msOverflowStyle: 'none', // IE/Edge
+  scrollbarWidth: 'thin',
+  scrollbarColor: theme.palette.mode === 'dark' 
+    ? '#667eea rgba(255, 255, 255, 0.05)'
+    : '#667eea rgba(0, 0, 0, 0.05)',
 }));
 
 const App: React.FC = () => {
@@ -43,23 +67,23 @@ const App: React.FC = () => {
         palette: {
           mode,
           primary: {
-            main: mode === 'dark' ? '#60A5FA' : '#2563EB',
-            light: mode === 'dark' ? '#93C5FD' : '#3B82F6',
-            dark: mode === 'dark' ? '#2563EB' : '#1D4ED8',
+            main: mode === 'dark' ? '#667eea' : '#764ba2',
+            light: mode === 'dark' ? '#8b94ea' : '#9867c5',
+            dark: mode === 'dark' ? '#4c63d2' : '#5a3984',
             contrastText: '#FFFFFF',
           },
           secondary: {
-            main: mode === 'dark' ? '#F472B6' : '#EC4899',
-            light: mode === 'dark' ? '#FBCFE8' : '#F9A8D4',
-            dark: mode === 'dark' ? '#DB2777' : '#BE185D',
+            main: mode === 'dark' ? '#f093fb' : '#4facfe',
+            light: mode === 'dark' ? '#f5b7fc' : '#7cc5fe',
+            dark: mode === 'dark' ? '#e668f8' : '#2782fe',
           },
           background: {
-            default: mode === 'dark' ? '#111827' : '#F8FAFC',
-            paper: mode === 'dark' ? '#1F2937' : '#FFFFFF',
+            default: mode === 'dark' ? '#0a0a0a' : '#f5f7fa',
+            paper: mode === 'dark' ? 'rgba(255, 255, 255, 0.03)' : 'rgba(255, 255, 255, 0.95)',
           },
           text: {
-            primary: mode === 'dark' ? '#F3F4F6' : '#1F2937',
-            secondary: mode === 'dark' ? '#D1D5DB' : '#4B5563',
+            primary: mode === 'dark' ? '#ffffff' : '#1a1a1a',
+            secondary: mode === 'dark' ? '#b0b0b0' : '#666666',
           },
           error: {
             main: '#EF4444',
@@ -96,24 +120,39 @@ const App: React.FC = () => {
           },
         },
         shape: {
-          borderRadius: 12,
+          borderRadius: 20,
         },
         components: {
           MuiButton: {
             styleOverrides: {
               root: {
                 textTransform: 'none',
-                borderRadius: 8,
-                fontWeight: 500,
-                padding: '8px 16px',
+                borderRadius: 15,
+                fontWeight: 600,
+                padding: '12px 24px',
+                boxShadow: 'none',
+                transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                '&:hover': {
+                  transform: 'translateY(-2px)',
+                  boxShadow: mode === 'dark' 
+                    ? '0 8px 25px rgba(102, 126, 234, 0.4)'
+                    : '0 8px 25px rgba(118, 75, 162, 0.4)',
+                },
               },
             },
           },
           MuiCard: {
             styleOverrides: {
               root: {
-                borderRadius: 16,
-                border: mode === 'dark' ? '1px solid rgba(255, 255, 255, 0.05)' : '1px solid rgba(0, 0, 0, 0.05)',
+                borderRadius: 20,
+                border: mode === 'dark' ? '1px solid rgba(255, 255, 255, 0.1)' : '1px solid rgba(255, 255, 255, 0.2)',
+                backdropFilter: 'blur(10px)',
+                background: mode === 'dark' 
+                  ? 'linear-gradient(145deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.02) 100%)'
+                  : 'rgba(255, 255, 255, 0.95)',
+                boxShadow: mode === 'dark'
+                  ? '0 8px 32px rgba(0, 0, 0, 0.3)'
+                  : '0 8px 32px rgba(0, 0, 0, 0.1)',
               },
             },
           },
@@ -121,6 +160,39 @@ const App: React.FC = () => {
             styleOverrides: {
               root: {
                 backgroundImage: 'none',
+                borderRadius: 20,
+                backdropFilter: 'blur(10px)',
+              },
+            },
+          },
+          MuiDialog: {
+            styleOverrides: {
+              paper: {
+                borderRadius: 25,
+                background: mode === 'dark' 
+                  ? 'rgba(26, 26, 46, 0.95)'
+                  : 'rgba(255, 255, 255, 0.95)',
+                backdropFilter: 'blur(20px)',
+              },
+            },
+          },
+          MuiTextField: {
+            styleOverrides: {
+              root: {
+                '& .MuiOutlinedInput-root': {
+                  borderRadius: 15,
+                  '& fieldset': {
+                    borderColor: mode === 'dark' 
+                      ? 'rgba(255, 255, 255, 0.1)' 
+                      : 'rgba(0, 0, 0, 0.1)',
+                  },
+                  '&:hover fieldset': {
+                    borderColor: mode === 'dark' ? '#667eea' : '#764ba2',
+                  },
+                  '&.Mui-focused fieldset': {
+                    borderColor: mode === 'dark' ? '#667eea' : '#764ba2',
+                  },
+                },
               },
             },
           },
@@ -143,11 +215,13 @@ const App: React.FC = () => {
             toggleColorMode={toggleColorMode}
           />
           <MainContent>
-            <Routes>
-              <Route path="/" element={<ProductSearch />} />
-              <Route path="/chat/:language" element={<ChatInterface mode={mode} toggleColorMode={toggleColorMode} />} />
-              <Route path="/category/:categoryId" element={<ManualScreen />} />
-            </Routes>
+            <Box className="page-transition">
+              <Routes>
+                <Route path="/" element={<ProductSearch />} />
+                <Route path="/chat/:language" element={<ChatInterface mode={mode} toggleColorMode={toggleColorMode} />} />
+                <Route path="/category/:categoryId" element={<ManualScreen />} />
+              </Routes>
+            </Box>
           </MainContent>
         </RootContainer>
       </Router>
