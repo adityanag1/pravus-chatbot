@@ -1,51 +1,39 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { 
   Box, 
   TextField, 
   Button, 
   Typography, 
-  AppBar, 
-  Toolbar,
   IconButton,
-  LinearProgress,
-  Snackbar,
-  Alert,
-  styled,
   CircularProgress,
   PaletteMode,
   Drawer,
   Divider,
   useMediaQuery,
   useTheme,
+  styled,
+  Tooltip,
   Dialog,
   DialogTitle,
   DialogContent,
   DialogActions,
   Rating,
-  ButtonGroup,
-  Select,
-  MenuItem,
-  FormControl,
-  InputLabel,
-  SelectChangeEvent
+  Alert,
 } from '@mui/material';
 import { 
   Send as SendIcon, 
-  AttachFile as AttachFileIcon, 
-  Clear as ClearIcon, 
   Menu as MenuIcon,
   Brightness4 as DarkModeIcon,
   Brightness7 as LightModeIcon,
-  Delete as DeleteIcon,
-  Refresh as RefreshIcon,
+  ThumbUp as ThumbUpIcon,
+  ThumbDown as ThumbDownIcon,
   Star as StarIcon,
-  Language as LanguageIcon
 } from '@mui/icons-material';
 // @ts-ignore
 import ReactMarkdown from 'react-markdown';
-import * as apiService from '../services/api';
-import './MarkdownStyles.css';
+import Header from './Header';
 
 // Styled components
 const MessageContainer = styled(Box)(({ theme }) => ({
@@ -58,7 +46,6 @@ const MessageContainer = styled(Box)(({ theme }) => ({
   margin: '0 auto',
 }));
 
-// Styled component for markdown content
 const MarkdownContent = styled(Box)(({ theme }) => ({
   '& p': {
     marginTop: theme.spacing(1),
@@ -87,14 +74,6 @@ const MarkdownContent = styled(Box)(({ theme }) => ({
   '& strong': {
     fontWeight: 600,
     color: theme.palette.mode === 'dark' ? theme.palette.primary.light : theme.palette.primary.main,
-  },
-  '& a': {
-    color: theme.palette.primary.main,
-    textDecoration: 'underline',
-  },
-  '& img': {
-    maxWidth: '100%',
-    borderRadius: theme.shape.borderRadius,
   },
 }));
 
@@ -151,7 +130,6 @@ const Avatar = styled(Box)(({ theme }) => ({
   boxShadow: theme.palette.mode === 'dark' ? 'none' : '0 2px 4px rgba(0,0,0,0.1)',
 }));
 
-// Formatted message component with proper typing
 interface FormattedMessageProps {
   text: string;
 }
@@ -165,7 +143,7 @@ const FormattedMessage: React.FC<FormattedMessageProps> = ({ text }) => {
       className={`markdown-content ${darkModeClass}`}
       sx={{ 
         width: '100%',
-        pt: '2px', // Add top padding to align with avatar
+        pt: '2px',
       }}
     >
       <ReactMarkdown>{text}</ReactMarkdown>
@@ -180,257 +158,157 @@ interface ChatInterfaceProps {
   mode: PaletteMode;
 }
 
-// Message interface with feedback
+interface FeedbackProps {
+  onFeedbackSubmit: (isPositive: boolean) => void;
+}
+
+const FeedbackButtons = styled(Box)(({ theme }) => ({
+  display: 'flex',
+  gap: theme.spacing(1),
+  marginTop: theme.spacing(2),
+}));
+
+const Feedback: React.FC<FeedbackProps> = ({ onFeedbackSubmit }) => {
+  return (
+    <FeedbackButtons>
+      <Typography variant="body2" color="text.secondary" sx={{ mr: 1 }}>
+        Did this help?
+      </Typography>
+      <Tooltip title="Yes, this helped">
+        <IconButton 
+          size="small" 
+          onClick={() => onFeedbackSubmit(true)}
+          sx={{ color: 'success.main' }}
+        >
+          <ThumbUpIcon fontSize="small" />
+        </IconButton>
+      </Tooltip>
+      <Tooltip title="No, I need more help">
+        <IconButton 
+          size="small" 
+          onClick={() => onFeedbackSubmit(false)}
+          sx={{ color: 'error.main' }}
+        >
+          <ThumbDownIcon fontSize="small" />
+        </IconButton>
+      </Tooltip>
+    </FeedbackButtons>
+  );
+};
+
 interface Message {
   id: number;
   text: string;
   sender: 'user' | 'bot';
   showFeedback?: boolean;
-  feedbackGiven?: boolean;
+  feedbackSubmitted?: boolean;
 }
 
-// Session storage keys
-const SESSION_KEYS = {
-  MESSAGES: 'pravus_messages',
-  FILES: 'pravus_files',
-  THEME: 'pravus_theme',
-  SESSION_ID: 'pravus_session_id'
-};
+// Add these styled components
+const ScrollableBox = styled(Box)(({ theme }) => ({
+  flexGrow: 1,
+  overflow: 'auto',
+  display: 'flex',
+  flexDirection: 'column',
+  '&::-webkit-scrollbar': {
+    width: '6px',
+  },
+  '&::-webkit-scrollbar-track': {
+    background: 'transparent',
+  },
+  '&::-webkit-scrollbar-thumb': {
+    background: theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)',
+    borderRadius: '3px',
+  },
+  '&::-webkit-scrollbar-thumb:hover': {
+    background: theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.2)' : 'rgba(0, 0, 0, 0.2)',
+  },
+  // Firefox
+  scrollbarWidth: 'thin',
+  scrollbarColor: `${theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'} transparent`,
+}));
 
-// Generate a unique session ID
-const generateSessionId = () => {
-  return `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-};
-
-// Feedback Dialog Props
-interface FeedbackDialogProps {
-  open: boolean;
-  onClose: () => void;
-  onSubmit: (rating: number) => void;
-}
-
-// Rating Dialog Component
-const FeedbackDialog: React.FC<FeedbackDialogProps> = ({ open, onClose, onSubmit }) => {
-  const { t } = useTranslation();
-  const [rating, setRating] = useState<number | null>(null);
-
-  const handleSubmit = () => {
-    if (rating) {
-      onSubmit(rating);
-      onClose();
-    }
-  };
-
-  return (
-    <Dialog open={open} onClose={onClose}>
-      <DialogTitle>{t('rateFeedback.title')}</DialogTitle>
-      <DialogContent>
-        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', py: 2 }}>
-          <Typography component="legend">{t('rateFeedback.question')}</Typography>
-          <Rating
-            value={rating}
-            onChange={(event, newValue) => {
-              setRating(newValue);
-            }}
-            size="large"
-            sx={{ mt: 2 }}
-          />
-        </Box>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>{t('rateFeedback.cancel')}</Button>
-        <Button onClick={handleSubmit} disabled={!rating} variant="contained">
-          {t('rateFeedback.submit')}
-        </Button>
-      </DialogActions>
-    </Dialog>
-  );
-};
-
-// Ticket Dialog Props
-interface TicketDialogProps {
-  open: boolean;
-  onClose: () => void;
-  onSubmit: (description: string) => void;
-}
-
-// Ticket Dialog Component
-const TicketDialog: React.FC<TicketDialogProps> = ({ open, onClose, onSubmit }) => {
-  const { t } = useTranslation();
-  const [description, setDescription] = useState('');
-
-  const handleSubmit = () => {
-    if (description.trim()) {
-      onSubmit(description);
-      onClose();
-    }
-  };
-
-  return (
-    <Dialog open={open} onClose={onClose}>
-      <DialogTitle>{t('createTicket.title')}</DialogTitle>
-      <DialogContent>
-        <Typography sx={{ mb: 2 }}>
-          {t('createTicket.description')}
-        </Typography>
-        <TextField
-          autoFocus
-          multiline
-          rows={4}
-          fullWidth
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder={t('createTicket.placeholder')}
-        />
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>{t('createTicket.cancel')}</Button>
-        <Button onClick={handleSubmit} disabled={!description.trim()} variant="contained">
-          {t('createTicket.submit')}
-        </Button>
-      </DialogActions>
-    </Dialog>
-  );
-};
-
-// Main component
 const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) => {
   const { t, i18n } = useTranslation();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const manual = location.state?.manual;
+  const currentLanguage = i18n.language;
   
-  // Initialize state with session data if available
-  const [messages, setMessages] = useState<Message[]>(() => {
-    const savedMessages = localStorage.getItem(SESSION_KEYS.MESSAGES);
-    return savedMessages ? JSON.parse(savedMessages) : [{ 
-      id: 1, 
-      text: t('welcome'),
-      sender: 'bot' 
-    }];
-  });
-
+  const [messages, setMessages] = useState<Message[]>([{
+    id: 1,
+    text: manual 
+      ? `# 👋 ${t('chat.welcome')}\n\n` +
+        `${t('chat.welcomeManual', { brand: manual.brand, model: manual.model })}\n\n` +
+        `### 🔍 ${t('chat.features.title')}\n` +
+        `• ${t('chat.features.understand')}\n` +
+        `• ${t('chat.features.performance')}\n` +
+        `• ${t('chat.features.discover')}\n\n` +
+        `### 🛠️ ${t('chat.setup.title')}\n` +
+        `• ${t('chat.setup.installation')}\n` +
+        `• ${t('chat.setup.configuration')}\n` +
+        `• ${t('chat.setup.troubleshooting')}\n\n` +
+        `### 💡 ${t('chat.maintenance.title')}\n` +
+        `• ${t('chat.maintenance.practices')}\n` +
+        `• ${t('chat.maintenance.tips')}\n` +
+        `• ${t('chat.maintenance.safety')}\n\n` +
+        `*${t('chat.assistPrompt', { brand: manual.brand, model: manual.model })}*`
+      : `# 👋 ${t('chat.welcome')}\n\n` +
+        `${t('chat.welcomeGeneral')}\n\n` +
+        `### 🌟 ${t('chat.capabilities.title')}\n` +
+        `• ${t('chat.capabilities.features')}\n` +
+        `• ${t('chat.capabilities.support')}\n` +
+        `• ${t('chat.capabilities.troubleshooting')}\n` +
+        `• ${t('chat.capabilities.maintenance')}\n\n` +
+        `*${t('chat.generalPrompt')}*`,
+    sender: 'bot'
+  }]);
   const [inputValue, setInputValue] = useState('');
-  const [isUploading, setIsUploading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
-  const [uploadSnackbarOpen, setUploadSnackbarOpen] = useState(false);
-  const [uploadStatus, setUploadStatus] = useState<{ message: string, severity: 'success' | 'error' | 'info' }>({ 
-    message: '', 
-    severity: 'info' 
-  });
   const [isProcessing, setIsProcessing] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [uploadedFiles, setUploadedFiles] = useState<apiService.FileData[]>(() => {
-    const savedFiles = localStorage.getItem(SESSION_KEYS.FILES);
-    return savedFiles ? JSON.parse(savedFiles) : [];
-  });
-  
-  const [sessionId] = useState(() => {
-    const savedSessionId = localStorage.getItem(SESSION_KEYS.SESSION_ID);
-    if (savedSessionId) return savedSessionId;
-    const newSessionId = generateSessionId();
-    localStorage.setItem(SESSION_KEYS.SESSION_ID, newSessionId);
-    return newSessionId;
-  });
+  const [ratingDialogOpen, setRatingDialogOpen] = useState(false);
+  const [rating, setRating] = useState<number | null>(null);
+  const [ticketDialogOpen, setTicketDialogOpen] = useState(false);
+  const [ticketDescription, setTicketDescription] = useState('');
+  const [showTicketSuccess, setShowTicketSuccess] = useState(false);
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
-
-  const [ratingDialogOpen, setRatingDialogOpen] = useState(false);
-  const [ticketDialogOpen, setTicketDialogOpen] = useState(false);
-  const [currentMessageId, setCurrentMessageId] = useState<number | null>(null);
-
-  // Save messages to session storage whenever they change
-  useEffect(() => {
-    localStorage.setItem(SESSION_KEYS.MESSAGES, JSON.stringify(messages));
-  }, [messages]);
-
-  // Save files to session storage whenever they change
-  useEffect(() => {
-    localStorage.setItem(SESSION_KEYS.FILES, JSON.stringify(uploadedFiles));
-  }, [uploadedFiles]);
-
-  // Save theme preference
-  useEffect(() => {
-    localStorage.setItem(SESSION_KEYS.THEME, mode);
-  }, [mode]);
-
-  // Load files from backend and merge with session storage on component mount
-  useEffect(() => {
-    const loadFiles = async () => {
-      try {
-        const serverFiles = await apiService.getFiles();
-        
-        // Merge server files with local files, preferring server versions
-        const mergedFiles = serverFiles.reduce((acc, serverFile) => {
-          const existingFileIndex = acc.findIndex(f => f.file_id === serverFile.file_id);
-          if (existingFileIndex >= 0) {
-            acc[existingFileIndex] = serverFile;
-          } else {
-            acc.push(serverFile);
-          }
-          return acc;
-        }, [...uploadedFiles]);
-
-        setUploadedFiles(mergedFiles);
-      } catch (error) {
-        console.error('Failed to fetch files:', error);
-        // Only show error if there were files in local storage that we failed to sync
-        if (uploadedFiles.length > 0) {
-          setUploadSnackbarOpen(true);
-          setUploadStatus({
-            message: 'syncError',
-            severity: 'error'
-          });
-        }
-      }
-    };
-
-    loadFiles();
-  }, []);
 
   // Auto-scroll to bottom of messages
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  // Handle feedback response
-  const handleFeedback = (messageId: number, helpful: boolean) => {
-    setCurrentMessageId(messageId);
-    if (helpful) {
+  const handleFeedbackSubmit = async (messageId: number, isPositive: boolean) => {
+    if (isPositive) {
       setRatingDialogOpen(true);
     } else {
       setTicketDialogOpen(true);
     }
-    
-    // Mark feedback as given
+
     setMessages(prev => prev.map(msg => 
-      msg.id === messageId ? { ...msg, feedbackGiven: true } : msg
+      msg.id === messageId 
+        ? { ...msg, feedbackSubmitted: true }
+        : msg
     ));
   };
 
-  // Handle rating submission
-  const handleRatingSubmit = (rating: number) => {
-    console.log(`Rating submitted for message ${currentMessageId}: ${rating}`);
-    // Here you would typically send this to your backend
-    setUploadSnackbarOpen(true);
-    setUploadStatus({
-      message: 'feedbackSuccess',
-      severity: 'success'
-    });
+  const handleRatingSubmit = async () => {
+    // Here you would typically send the rating to your backend
+    setRatingDialogOpen(false);
+    setRating(null);
   };
 
-  // Handle ticket submission
-  const handleTicketSubmit = (description: string) => {
-    console.log(`Ticket submitted for message ${currentMessageId}: ${description}`);
-    // Here you would typically send this to your backend
-    setUploadSnackbarOpen(true);
-    setUploadStatus({
-      message: 'ticketSuccess',
-      severity: 'success'
-    });
+  const handleTicketSubmit = async () => {
+    // Here you would typically send the ticket to your backend
+    setTicketDialogOpen(false);
+    setShowTicketSuccess(true);
+    setTimeout(() => setShowTicketSuccess(false), 5000);
+    setTicketDescription('');
   };
 
-  // Modify the message sending logic to include feedback option
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputValue.trim()) return;
@@ -446,277 +324,78 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
     setIsProcessing(true);
 
     try {
-      // Pass the current UI language as responseLanguage
-      const response = await apiService.sendMessage(
-        inputValue,
-        'en', // Keep input language detection as English
-        i18n.language // Use current UI language for response
-      );
+      const response = await fetch('http://localhost:5000/api/chat', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          message: inputValue,
+          brand: manual?.brand || undefined,
+          model: manual?.model || undefined,
+          language: currentLanguage,
+          responseLanguage: currentLanguage
+        }),
+      });
+
+      const data = await response.json();
       
       const newBotMessage: Message = {
         id: messages.length + 2,
-        text: response.response,
+        text: data.response,
         sender: 'bot',
         showFeedback: true,
-        feedbackGiven: false
       };
-      
+
       setMessages(prev => [...prev, newBotMessage]);
     } catch (error) {
-      console.error('Error sending message:', error);
-      
+      console.error('Error:', error);
       const errorMessage: Message = {
         id: messages.length + 2,
-        text: t('notifications.chatError'),
+        text: t('errors.chatError'),
         sender: 'bot',
         showFeedback: true,
-        feedbackGiven: false
       };
-      
       setMessages(prev => [...prev, errorMessage]);
     } finally {
       setIsProcessing(false);
     }
   };
 
-  // Handle file upload
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
+  const handleBack = () => {
+    navigate(-1);
+  };
 
-    const file = files[0];
-    setIsUploading(true);
-    setUploadProgress(0);
-
-    // Simulate progress for better UX
-    const progressInterval = setInterval(() => {
-      setUploadProgress(prev => {
-        if (prev >= 90) {
-          clearInterval(progressInterval);
-          return 90;
-        }
-        return prev + 10;
-      });
-    }, 300);
-
+  const handleClearDatabase = async () => {
     try {
-      // Upload file to backend - metadata will be extracted automatically
-      const response = await apiService.uploadFile(file);
-      
-      // Update UI with the uploaded file
-      const newFile: apiService.FileData = {
-        name: response.filename,
-        brand: response.brand,
-        model: response.model,
-        timestamp: response.timestamp || Date.now(),
-        file_id: response.file_id,
-        language: response.language
-      };
-      
-      // Check if file with same name exists
-      const existingFileIndex = uploadedFiles.findIndex(f => f.name === newFile.name);
-      
-      if (existingFileIndex >= 0) {
-        // Replace existing file
-        const updatedFiles = [...uploadedFiles];
-        updatedFiles[existingFileIndex] = newFile;
-        setUploadedFiles(updatedFiles);
-      } else {
-        // Add new file
-        setUploadedFiles(prev => [...prev, newFile]);
-      }
-      
-      setUploadSnackbarOpen(true);
-      setUploadStatus({
-        message: 'uploadSuccess',
-        severity: 'success'
+      const response = await fetch('http://localhost:5000/api/database/clear', {
+        method: 'POST',
       });
-    } catch (error) {
-      console.error('Error uploading file:', error);
       
-      setUploadSnackbarOpen(true);
-      setUploadStatus({
-        message: 'uploadError',
-        severity: 'error'
-      });
-    } finally {
-      clearInterval(progressInterval);
-      setUploadProgress(100);
-      setTimeout(() => {
-        setIsUploading(false);
-        setUploadProgress(0);
-      }, 500);
-      
-      // Clear the file input
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
-    }
-  };
-
-  // Clear the file input
-  const handleClearFile = () => {
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
-  };
-  
-  // Toggle drawer
-  const toggleDrawer = () => {
-    setDrawerOpen(!drawerOpen);
-  };
-  
-  // Format time
-  const formatTime = (date: Date | number | string) => {
-    // Handle string timestamps by converting to number
-    if (typeof date === 'string') {
-      // Try to parse ISO string or convert to number
-      const parsed = Date.parse(date);
-      if (!isNaN(parsed)) {
-        date = parsed;
-      } else {
-        // Fallback to current time if parsing fails
-        date = Date.now();
-      }
-    }
-    
-    const dateObj = typeof date === 'number' ? new Date(date) : date;
-    return dateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  };
-  
-  // Delete uploaded manual
-  const handleDeleteFile = async (fileId?: string) => {
-    if (!fileId) {
-      console.error('No file ID provided');
-      return;
-    }
-    
-    try {
-      const response = await apiService.deleteFile(fileId);
-      
-      if (response.success) {
-        setUploadedFiles(prev => prev.filter(file => file.file_id !== fileId));
-        
-        setUploadSnackbarOpen(true);
-        setUploadStatus({
-          message: 'deleteSuccess',
-          severity: 'success'
-        });
+      if (!response.ok) {
+        console.error('Failed to clear database');
       }
     } catch (error) {
-      console.error('Error deleting file:', error);
-      setUploadSnackbarOpen(true);
-      setUploadStatus({
-        message: 'deleteError',
-        severity: 'error'
-      });
-    }
-  };
-
-  // Reset chat function - now also clears session storage
-  const handleResetChat = async () => {
-    try {
-      // Delete all files from server
-      const deletePromises = uploadedFiles
-        .filter(file => !!file.file_id)
-        .map(file => apiService.deleteFile(file.file_id!));
-      
-      await Promise.all(deletePromises);
-      
-      // Clear all session data
-      localStorage.removeItem(SESSION_KEYS.MESSAGES);
-      localStorage.removeItem(SESSION_KEYS.FILES);
-      
-      // Reset state
-      setMessages([{ 
-        id: 1, 
-        text: t('welcome'),
-        sender: 'bot' 
-      }]);
-      setUploadedFiles([]);
-      
-      // Clear the file input if it has a value
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
-      
-      // Generate new session ID
-      const newSessionId = generateSessionId();
-      localStorage.setItem(SESSION_KEYS.SESSION_ID, newSessionId);
-      
-      setUploadSnackbarOpen(true);
-      setUploadStatus({
-        message: 'resetSuccess',
-        severity: 'info'
-      });
-    } catch (error) {
-      console.error('Error resetting chat:', error);
-      setUploadSnackbarOpen(true);
-      setUploadStatus({
-        message: 'resetError',
-        severity: 'error'
-      });
-    }
-  };
-
-  // Handle language change with correct type
-  const handleLanguageChange = async (
-    event: SelectChangeEvent<string>,
-    child: React.ReactNode
-  ) => {
-    const newLang = event.target.value;
-    
-    try {
-      // Change language and wait for it to be ready
-      await i18n.changeLanguage(newLang);
-      
-      // Now that translation is ready, reset the chat state
-      setMessages([{
-        id: 1,
-        text: t('welcome'),
-        sender: 'bot'
-      }]);
-      
-      // Clear input and processing states
-      setInputValue('');
-      setIsProcessing(false);
-      setUploadProgress(0);
-      setIsUploading(false);
-      
-      // Clear any open dialogs
-      setRatingDialogOpen(false);
-      setTicketDialogOpen(false);
-      
-      // Clear any notifications
-      setUploadSnackbarOpen(false);
-      
-      // Reset file input if it has a value
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
-      
-      // Close mobile drawer if open
-      if (isMobile && drawerOpen) {
-        setDrawerOpen(false);
-      }
-    } catch (error) {
-      console.error('Error changing language:', error);
-      // Show error notification with translated message
-      setUploadStatus({
-        message: 'notifications.languageError',
-        severity: 'error'
-      });
-      setUploadSnackbarOpen(true);
+      console.error('Error clearing database:', error);
     }
   };
 
   return (
     <Box sx={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
+      {/* Header */}
+      <Header 
+        mode={mode} 
+        toggleColorMode={toggleColorMode} 
+        showMobileMenu={isMobile}
+        onMobileMenuClick={() => setDrawerOpen(!drawerOpen)}
+        onBackClick={handleClearDatabase}
+      />
+
       {/* Sidebar */}
       <Drawer
         variant={isMobile ? 'temporary' : 'persistent'}
         open={isMobile ? drawerOpen : true}
-        onClose={toggleDrawer}
+        onClose={() => setDrawerOpen(false)}
         sx={{
           width: drawerWidth,
           flexShrink: 0,
@@ -725,6 +404,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
             boxSizing: 'border-box',
             backgroundColor: theme.palette.mode === 'dark' ? '#202123' : '#f7f7f8',
             border: 'none',
+            marginTop: '64px', // Add margin to account for header height
           },
         }}
       >
@@ -744,94 +424,22 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
           >
             Pravus.AI
           </Typography>
-          
-          <Typography variant="caption" color="text.secondary" sx={{ mt: 1, mb: 2 }}>
-            {t('sessionId')}: {sessionId.split('_')[1]}
-          </Typography>
 
-          {/* Language Selector */}
-          <FormControl variant="outlined" size="small" sx={{ mt: 1, mb: 2 }}>
-            <InputLabel id="language-select-label">
-              <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                <LanguageIcon sx={{ mr: 1 }} fontSize="small" />
-                Language
-              </Box>
-            </InputLabel>
-            <Select<string>
-              labelId="language-select-label"
-              value={i18n.language}
-              onChange={handleLanguageChange}
-              label={
-                <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                  <LanguageIcon sx={{ mr: 1 }} fontSize="small" />
-                  Language
-                </Box>
-              }
-            >
-              <MenuItem value="en">English</MenuItem>
-              <MenuItem value="es">Español</MenuItem>
-              <MenuItem value="pl">Polski</MenuItem>
-              <MenuItem value="hi">हिंदी</MenuItem>
-            </Select>
-          </FormControl>
-          
-          <Typography variant="subtitle2" color="text.secondary" sx={{ mt: 3, mb: 1, pl: 1 }}>
-            {t('currentManuals')}
-          </Typography>
-          
-          <Box sx={{ flexGrow: 1, overflow: 'auto' }}>
-            {uploadedFiles.length > 0 ? (
-              uploadedFiles.map((file, index) => (
-                <Box 
-                  key={index}
-                  sx={{ 
-                    p: 1.5,
-                    mb: 1,
-                    borderRadius: 1,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    backgroundColor: theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.04)',
-                  }}
-                >
-                  <Box sx={{ display: 'flex', alignItems: 'center', overflow: 'hidden' }}>
-                    <AttachFileIcon 
-                      fontSize="small" 
-                      sx={{ mr: 1, color: theme.palette.primary.main }} 
-                    />
-                    <Box sx={{ overflow: 'hidden' }}>
-                      <Typography noWrap variant="body2" sx={{ fontWeight: 500 }}>
-                        {file.name}
-                      </Typography>
-                      {(file.brand || file.model) && 
-                       !(file.brand === 'Unknown' && file.model === 'Unknown') && (
-                        <Typography variant="caption" color="text.secondary">
-                          {[
-                            file.brand !== 'Unknown' ? file.brand : null,
-                            file.model !== 'Unknown' ? file.model : null
-                          ].filter(Boolean).join(' - ')}
-                        </Typography>
-                      )}
-                      <Typography variant="caption" color="text.secondary" display="block">
-                        {formatTime(file.timestamp)}
-                      </Typography>
-                    </Box>
-                  </Box>
-                  <IconButton 
-                    size="small" 
-                    onClick={() => handleDeleteFile(file.file_id)}
-                    sx={{ color: theme.palette.error.main }}
-                  >
-                    <DeleteIcon fontSize="small" />
-                  </IconButton>
-                </Box>
-              ))
-            ) : (
-              <Typography variant="body2" color="text.secondary" sx={{ pl: 1 }}>
-                {t('noManuals')}
+          {manual && (
+            <Box sx={{ mt: 2 }}>
+              <Typography variant="subtitle2" color="text.secondary">
+                Current Manual:
               </Typography>
-            )}
-          </Box>
+              <Typography variant="body1" sx={{ mt: 1 }}>
+                {manual.brand} {manual.model}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {manual.product_type}
+              </Typography>
+            </Box>
+          )}
+          
+          <Box sx={{ flexGrow: 1 }} />
           
           <Divider sx={{ my: 2 }} />
           
@@ -842,17 +450,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
             color="inherit"
             sx={{ justifyContent: 'flex-start', mb: 1 }}
           >
-            {t(mode === 'dark' ? 'lightMode' : 'darkMode')}
-          </Button>
-          
-          <Button 
-            variant="text" 
-            startIcon={<RefreshIcon />}
-            onClick={handleResetChat}
-            color="inherit"
-            sx={{ justifyContent: 'flex-start', mb: 1 }}
-          >
-            {t('resetChat')}
+            {mode === 'dark' ? 'Light Mode' : 'Dark Mode'}
           </Button>
         </Box>
       </Drawer>
@@ -864,114 +462,17 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
         flexDirection: 'column',
         height: '100vh',
         overflow: 'hidden',
-        backgroundColor: theme.palette.mode === 'dark' ? '#343541' : '#ffffff'
+        backgroundColor: theme.palette.mode === 'dark' ? '#343541' : '#ffffff',
+        marginTop: '64px', // Add margin to account for header height
       }}>
-        {/* App bar */}
-        <AppBar 
-          position="static" 
-          elevation={0}
-          sx={{ 
-            backgroundColor: theme.palette.mode === 'dark' ? '#343541' : '#ffffff',
-            borderBottom: `1px solid ${theme.palette.mode === 'dark' ? '#444654' : '#e5e5e5'}`
-          }}
-        >
-          <Toolbar>
-            {isMobile && (
-              <IconButton 
-                edge="start" 
-                color="inherit" 
-                onClick={toggleDrawer}
-                sx={{ mr: 2 }}
-              >
-                <MenuIcon />
-              </IconButton>
-            )}
-            <Box sx={{ flexGrow: 1 }} />
-            
-            <Box sx={{ display: 'flex', alignItems: 'center' }}>
-              <input
-                type="file"
-                accept=".pdf,.txt,.doc,.docx"
-                style={{ display: 'none' }}
-                id="upload-manual"
-                onChange={handleFileUpload}
-                ref={fileInputRef}
-              />
-              <label htmlFor="upload-manual">
-                <Button 
-                  variant="contained" 
-                  component="span"
-                  startIcon={<AttachFileIcon />}
-                  disabled={isUploading}
-                  color="primary"
-                  size="medium"
-                  sx={{ 
-                    py: 1, 
-                    px: 2, 
-                    fontWeight: 'bold',
-                    boxShadow: '0 2px 5px rgba(0,0,0,0.1)',
-                    '&:hover': {
-                      boxShadow: '0 4px 8px rgba(0,0,0,0.15)'
-                    }
-                  }}
-                >
-                  Upload Manual
-                </Button>
-              </label>
-              {fileInputRef.current?.value && (
-                <IconButton onClick={handleClearFile} color="inherit">
-                  <ClearIcon />
-                </IconButton>
-              )}
-            </Box>
-          </Toolbar>
-        </AppBar>
-
-        {isUploading && (
-          <Box sx={{ width: '100%', position: 'relative' }}>
-            <LinearProgress 
-              variant="determinate" 
-              value={uploadProgress} 
-              color="primary" 
-              sx={{ height: 4 }}
-            />
-            <Typography 
-              variant="caption" 
-              sx={{ 
-                position: 'absolute', 
-                top: '50%', 
-                left: '50%', 
-                transform: 'translate(-50%, -50%)',
-                color: theme.palette.text.primary
-              }}
-            >
-              {`${Math.round(uploadProgress)}%`}
-            </Typography>
-          </Box>
-        )}
-
         {/* Messages area */}
-        <Box 
-          sx={{ 
-            flexGrow: 1, 
-            overflow: 'auto',
-            display: 'flex',
-            flexDirection: 'column'
-          }}
-        >
+        <ScrollableBox>
           {messages.map((message) => (
             message.sender === 'user' ? (
               <UserMessage key={message.id}>
                 <MessageContent>
                   <Avatar>U</Avatar>
-                  <Typography 
-                    variant="body1" 
-                    sx={{ 
-                      wordBreak: 'break-word',
-                      width: '100%',
-                      pt: '2px'
-                    }}
-                  >
+                  <Typography variant="body1" sx={{ wordBreak: 'break-word', width: '100%', pt: '2px' }}>
                     {message.text}
                   </Typography>
                 </MessageContent>
@@ -982,28 +483,8 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
                   <Avatar>P</Avatar>
                   <Box sx={{ width: '100%' }}>
                     <FormattedMessage text={message.text} />
-                    {message.showFeedback && !message.feedbackGiven && (
-                      <Box sx={{ mt: 2, display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <Typography variant="body2" color="text.secondary">
-                          {t('didThisHelp')}
-                        </Typography>
-                        <ButtonGroup size="small">
-                          <Button
-                            onClick={() => handleFeedback(message.id, true)}
-                            variant="outlined"
-                            color="primary"
-                          >
-                            {t('yes')}
-                          </Button>
-                          <Button
-                            onClick={() => handleFeedback(message.id, false)}
-                            variant="outlined"
-                            color="error"
-                          >
-                            {t('no')}
-                          </Button>
-                        </ButtonGroup>
-                      </Box>
+                    {message.showFeedback && !message.feedbackSubmitted && (
+                      <Feedback onFeedbackSubmit={(isPositive) => handleFeedbackSubmit(message.id, isPositive)} />
                     )}
                   </Box>
                 </MessageContent>
@@ -1015,21 +496,16 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
             <TypingIndicator>
               <MessageContent>
                 <Avatar>P</Avatar>
-                <Box sx={{ 
-                  display: 'flex', 
-                  alignItems: 'center',
-                  pt: '2px',
-                  width: '100%'
-                }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', pt: '2px' }}>
                   <CircularProgress size={20} sx={{ mr: 1 }} />
-                  <Typography variant="body2">{t('pravusThinking')}</Typography>
+                  <Typography variant="body2">Thinking...</Typography>
                 </Box>
               </MessageContent>
             </TypingIndicator>
           )}
 
           <div ref={messagesEndRef} />
-        </Box>
+        </ScrollableBox>
 
         {/* Input area */}
         <Box 
@@ -1059,7 +535,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
           }}>
             <TextField
               fullWidth
-              placeholder={t('askQuestion')}
+              placeholder="Ask a question about your manual..."
               variant="standard"
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
@@ -1086,37 +562,70 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
           </Box>
         </Box>
 
+        {/* Rating Dialog */}
+        <Dialog open={ratingDialogOpen} onClose={() => setRatingDialogOpen(false)}>
+          <DialogTitle>Rate Your Experience</DialogTitle>
+          <DialogContent>
+            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', py: 2 }}>
+              <Rating
+                value={rating}
+                onChange={(_, newValue) => setRating(newValue)}
+                size="large"
+              />
+            </Box>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setRatingDialogOpen(false)}>Cancel</Button>
+            <Button onClick={handleRatingSubmit} variant="contained" disabled={!rating}>
+              Submit
+            </Button>
+          </DialogActions>
+        </Dialog>
+
+        {/* Ticket Dialog */}
+        <Dialog open={ticketDialogOpen} onClose={() => setTicketDialogOpen(false)}>
+          <DialogTitle>Create Support Ticket</DialogTitle>
+          <DialogContent>
+            <TextField
+              autoFocus
+              margin="dense"
+              label="Describe your issue"
+              type="text"
+              fullWidth
+              multiline
+              rows={4}
+              value={ticketDescription}
+              onChange={(e) => setTicketDescription(e.target.value)}
+            />
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setTicketDialogOpen(false)}>Cancel</Button>
+            <Button onClick={handleTicketSubmit} variant="contained" disabled={!ticketDescription.trim()}>
+              Submit Ticket
+            </Button>
+          </DialogActions>
+        </Dialog>
+
+        {/* Success Alert */}
+        {showTicketSuccess && (
+          <Alert 
+            severity="success" 
+            sx={{ 
+              position: 'fixed', 
+              bottom: 16, 
+              left: '50%', 
+              transform: 'translateX(-50%)',
+              zIndex: theme.zIndex.snackbar
+            }}
+          >
+            Ticket submitted successfully! Our team will contact you soon.
+          </Alert>
+        )}
+
         <Typography variant="caption" color="text.secondary" align="center" sx={{ p: 1, opacity: 0.7 }}>
-          {t('disclaimer')}
+          Powered by Pravus.AI - Responses are generated based on your manual content
         </Typography>
       </Box>
-
-      <Snackbar
-        open={uploadSnackbarOpen}
-        autoHideDuration={6000}
-        onClose={() => setUploadSnackbarOpen(false)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-      >
-        <Alert 
-          onClose={() => setUploadSnackbarOpen(false)} 
-          severity={uploadStatus.severity}
-          sx={{ width: '100%' }}
-        >
-          {t(`notifications.${uploadStatus.message}`)}
-        </Alert>
-      </Snackbar>
-
-      {/* Feedback Dialogs */}
-      <FeedbackDialog
-        open={ratingDialogOpen}
-        onClose={() => setRatingDialogOpen(false)}
-        onSubmit={handleRatingSubmit}
-      />
-      <TicketDialog
-        open={ticketDialogOpen}
-        onClose={() => setTicketDialogOpen(false)}
-        onSubmit={handleTicketSubmit}
-      />
     </Box>
   );
 };

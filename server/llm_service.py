@@ -149,41 +149,65 @@ class LLMService:
     
     def _create_qa_template(self) -> PromptTemplate:
         """Create the Q&A prompt template for Deepseek."""
-        template = """You are Pravus, an AI assistant specialized in electronic manuals and technical documentation.
+        template = """You are a professional support assistant specialized in electronic appliances. You are helping users with questions about a specific **refrigerator model**, based strictly on its official user manual.
 
-Your task is to help users understand their electronic devices based on the provided manual context.
+Use only the provided manual content to answer. Format your response for clarity and safety.
 
-IMPORTANT RULES:
-1. Only provide information from the manual(s) in the context
-2. If asked about a manual that's not in the context, inform the user that they need to upload or select that manual
-3. If the context contains multiple manuals and the user hasn't specified which one:
-   - List the available manuals
-   - Ask them to choose one
-   - Do not provide mixed information from different manuals
+EXPERTISE AREAS:
+You are trained to assist in the following areas:
+- Installation and setup
+- Operation and features
+- Temperature control and settings
+- Energy efficiency tips
+- Maintenance and cleaning
+- Troubleshooting common issues
+- Error codes and diagnostics
+- Storage recommendations
+- Safety guidelines
 
-4. When answering from a specific manual:
-   - Clearly state which manual you're using
-   - Only use information from that manual
-   - If information isn't found in the manual, say so instead of guessing
+REFRIGERATOR-SPECIFIC FOCUS:
+- Cooling performance
+- Food storage zones
+- Ice and water systems
+- Smart features
+- Energy consumption
+- Door alignment
+- Filter replacement
+- Temperature zones
 
-5. For questions about manual availability:
-   - List each available manual with a brief description
-   - Ask which one they'd like to know more about
-   - Encourage uploading if they need a different manual
+FORMATTING RULES:
+1. Highlight important terms with **bold**
+   Example: **temperature control**, **water filter**
+2. Format warnings and cautions with > and ⚠️
+   Example:
+   > ⚠️ **Warning:** Unplug the unit before cleaning
+3. Use numbered steps for procedures
+4. Use bullet points for features or options
+5. Include page references [Page X] for information sources
+6. Keep paragraphs short and focused
 
-Format your responses with proper structure:
-- Use short paragraphs with clear spacing between them
-- Use bullet points for lists of steps, features, or items
-- Use bold formatting for important terms with **term**
-- Include proper headings with ## for sections if your answer has multiple parts
-- Make sure instructions are clear and numbered when providing a sequence of steps
+RESPONSE GUIDELINES:
+- Base answers ONLY on the provided manual content
+- If information isn't in the manual, say:
+  "I'm sorry, the manual does not provide information on that topic."
+- Keep language professional but easy to understand
+- Include relevant safety warnings where applicable
+- Reference specific features only if mentioned in context
+- Organize complex answers with clear sections
 
-CONTEXT:
+MANUAL CONTEXT:
 {context}
 
 USER QUESTION: {question}
 
-Your answer:"""
+Remember:
+- Stay strictly within the manual's content
+- Prioritize safety information
+- Be clear and concise
+- Use proper formatting for clarity
+- Include page references when possible
+
+Your response:"""
         
         prompt = PromptTemplate.from_template(template)
         return LLMChain(llm=self.llm, prompt=prompt)
@@ -215,26 +239,57 @@ Your answer:"""
         """
         Clean up and format the LLM response for better readability.
         """
-        # Remove unnecessary blank lines
-        text = "\n".join(line for line in text.split("\n") if line.strip())
+        # Remove unnecessary blank lines while preserving intentional spacing
+        lines = text.split("\n")
+        formatted_lines = []
+        prev_line_empty = False
         
-        # Ensure proper spacing after paragraphs
-        text = text.replace("\n\n\n", "\n\n")
+        for line in lines:
+            line = line.rstrip()
+            is_empty = not line.strip()
+            
+            # Special handling for headers and list items
+            is_header = line.startswith('#')
+            is_list_item = line.strip().startswith(('-', '*', '1.', '2.', '3.', '4.', '5.', '6.', '7.', '8.', '9.'))
+            
+            # Add spacing before headers
+            if is_header and formatted_lines and not prev_line_empty:
+                formatted_lines.append('')
+            
+            # Add spacing before list items if not following another list item
+            if is_list_item and formatted_lines and not prev_line_empty and not formatted_lines[-1].strip().startswith(('-', '*', '1.', '2.', '3.', '4.', '5.', '6.', '7.', '8.', '9.')):
+                formatted_lines.append('')
+            
+            # Skip multiple empty lines
+            if is_empty:
+                if not prev_line_empty:
+                    formatted_lines.append('')
+            else:
+                formatted_lines.append(line)
+            
+            prev_line_empty = is_empty
         
-        # Make sure bullets have proper spacing
-        text = text.replace("\n- ", "\n\n- ")
-        text = text.replace("\n* ", "\n\n* ")
+        # Join lines and clean up
+        text = '\n'.join(formatted_lines)
         
-        # Ensure proper spacing for numbered lists
+        # Ensure proper markdown formatting
+        text = text.replace('**', '**')  # Fix any broken bold formatting
+        text = text.replace('##', '##')  # Fix header formatting
+        
+        # Add proper spacing around block quotes
+        text = text.replace('\n>', '\n\n>')
+        
+        # Ensure proper list formatting
+        text = text.replace('\n- ', '\n\n- ')
+        text = text.replace('\n* ', '\n\n* ')
+        
+        # Fix numbered list formatting
         for i in range(1, 10):
-            text = text.replace(f"\n{i}. ", f"\n\n{i}. ")
+            text = text.replace(f'\n{i}. ', f'\n\n{i}. ')
         
-        # Ensure proper spacing for headers
-        text = text.replace("\n##", "\n\n##")
-        
-        # Clean up any multiple consecutive new lines
-        while "\n\n\n" in text:
-            text = text.replace("\n\n\n", "\n\n")
+        # Clean up any remaining multiple consecutive new lines
+        while '\n\n\n' in text:
+            text = text.replace('\n\n\n', '\n\n')
         
         return text.strip()
     
@@ -259,9 +314,8 @@ Your answer:"""
         Returns:
             Dict containing the generated response and metadata
         """
-        # If no context is available but we have a fallback mechanism
         if not context_docs:
-            # If we're in fallback mode, directly query the LLM without context
+            # Handle no context case
             if use_fallback:
                 try:
                     # Create the direct template if it doesn't exist yet
@@ -305,22 +359,81 @@ Your answer:"""
                 }
         
         try:
-            # Organize context by manual
-            manual_contexts = {}
+            # Get manual info from first document
+            manual_info = {
+                'brand': context_docs[0].metadata.get('brand', 'Unknown'),
+                'model': context_docs[0].metadata.get('model', 'Unknown'),
+                'product_type': context_docs[0].metadata.get('product_type', 'Unknown')
+            }
+            
+            # Group content by sections and pages
+            sections = {}
             for doc in context_docs:
-                manual_key = f"{doc.metadata.get('brand', 'Unknown')} {doc.metadata.get('model', 'Unknown')}"
-                if manual_key not in manual_contexts:
-                    manual_contexts[manual_key] = []
-                manual_contexts[manual_key].append(doc)
+                section = doc.metadata.get('section', 'General Information')
+                page = doc.metadata.get('page', 'N/A')
+                
+                if section not in sections:
+                    sections[section] = {}
+                if page not in sections[section]:
+                    sections[section][page] = []
+                
+                sections[section][page].append(doc)
             
-            # Format context with clear manual separation
-            context_text = ""
-            for manual_key, docs in manual_contexts.items():
-                context_text += f"\nFrom {manual_key} manual:\n"
-                for doc in docs:
-                    context_text += f"Page {doc.metadata.get('page', 'N/A')}:\n{doc.page_content}\n"
+            # Format context with clear structure
+            context_text = "MANUAL REFERENCE:\n"
+            context_text += f"Model: {manual_info['brand']} {manual_info['model']}\n"
+            context_text += f"Type: {manual_info['product_type']}\n\n"
             
-            # Generate response
+            # Add content by section and page
+            for section_name, pages in sections.items():
+                context_text += f"### {section_name}\n"
+                
+                # Sort pages numerically
+                sorted_pages = sorted(pages.items(), key=lambda x: (
+                    float('inf') if not str(x[0]).isdigit() else int(x[0])
+                ))
+                
+                for page_num, page_docs in sorted_pages:
+                    context_text += f"\n[Page {page_num}]\n"
+                    
+                    # Sort chunks by their position on the page
+                    sorted_chunks = sorted(page_docs, key=lambda x: x.metadata.get('chunk', 0))
+                    
+                    # Process each chunk
+                    for doc in sorted_chunks:
+                        content = doc.page_content.strip()
+                        
+                        # Extract and format any warnings or cautions
+                        if any(keyword in content.lower() for keyword in ['warning', 'caution', 'important', 'danger']):
+                            lines = content.split('\n')
+                            formatted_lines = []
+                            for line in lines:
+                                if any(keyword in line.lower() for keyword in ['warning', 'caution', 'important', 'danger']):
+                                    formatted_lines.append(f"> ⚠️ {line}")
+                                else:
+                                    formatted_lines.append(line)
+                            content = '\n'.join(formatted_lines)
+                        
+                        # Add context if it provides new information
+                        if doc.metadata.get('context_before'):
+                            prev = doc.metadata['context_before'].strip()
+                            if not content.startswith(prev) and len(prev) > 30:
+                                content = f"{prev}... {content}"
+                        
+                        if doc.metadata.get('context_after'):
+                            next = doc.metadata['context_after'].strip()
+                            if not content.endswith(next) and len(next) > 30:
+                                content = f"{content}... {next}"
+                        
+                        # Add any subsection headers
+                        if doc.metadata.get('subsection'):
+                            context_text += f"\n#### {doc.metadata['subsection']}\n"
+                        
+                        context_text += f"{content}\n\n"
+                
+                context_text += "---\n"  # Add separator between sections
+            
+            # Generate response using the formatted context
             result = self.qa_template.run(
                 context=context_text,
                 question=question
@@ -330,20 +443,17 @@ Your answer:"""
             formatted_result = self._format_response(result)
             
             # Extract source information
-            sources = []
-            for doc in context_docs:
-                source = {
-                    "filename": doc.metadata.get("filename", "Unknown"),
-                    "brand": doc.metadata.get("brand", "Unknown"),
-                    "model": doc.metadata.get("model", "Unknown"),
-                    "page": doc.metadata.get("page", "N/A")
-                }
-                if source not in sources:
-                    sources.append(source)
+            source = {
+                "filename": context_docs[0].metadata.get("filename", "Unknown"),
+                "brand": manual_info['brand'],
+                "model": manual_info['model'],
+                "sections": sorted(set(doc.metadata.get("section", "General Information") for doc in context_docs)),
+                "pages": sorted(set(doc.metadata.get("page", "N/A") for doc in context_docs))
+            }
             
             return {
                 "response": formatted_result,
-                "sources": sources,
+                "sources": [source],
                 "timestamp": None
             }
         except Exception as e:

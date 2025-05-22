@@ -65,9 +65,18 @@ export const sendMessage = async (message: string, language: string = 'en', resp
 };
 
 /**
- * Upload a file to the backend
+ * Upload a file to the backend with metadata
  */
-export const uploadFile = async (file: File): Promise<FileUploadResponse> => {
+export const uploadFile = async (
+  file: File,
+  metadata?: {
+    brand?: string;
+    model?: string;
+    language?: string;
+    product_type?: string;
+    year?: string;
+  }
+): Promise<FileUploadResponse> => {
   try {
     // Validate file type
     const allowedTypes = ['.pdf', '.txt', '.doc', '.docx'];
@@ -84,6 +93,15 @@ export const uploadFile = async (file: File): Promise<FileUploadResponse> => {
 
     const formData = new FormData();
     formData.append('file', file);
+    
+    // Add metadata if provided
+    if (metadata) {
+      Object.entries(metadata).forEach(([key, value]) => {
+        if (value) {
+          formData.append(key, value);
+        }
+      });
+    }
     
     const response = await axios.post(`${API_BASE_URL}/upload`, formData, {
       headers: {

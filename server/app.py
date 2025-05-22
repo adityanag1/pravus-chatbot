@@ -12,11 +12,15 @@ from googletrans import Translator
 
 from document_processor import DocumentProcessor
 from llm_service import LLMService
-from config import UPLOAD_FOLDER, MAX_CONTENT_LENGTH, MANUAL_FIELDS, DEFAULT_LLM_MODEL
+from config import UPLOAD_FOLDER, MAX_CONTENT_LENGTH, MANUAL_FIELDS, DEFAULT_LLM_MODEL, VECTOR_DB_PATH
 
 app = Flask(__name__)
 CORS(app)  # Enable CORS for all routes
 app.config['MAX_CONTENT_LENGTH'] = MAX_CONTENT_LENGTH
+
+# Create necessary directories
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+os.makedirs(VECTOR_DB_PATH, exist_ok=True)
 
 # Initialize services
 doc_processor = DocumentProcessor()
@@ -61,59 +65,79 @@ def chat():
         
         # For general greetings and basic questions, provide helpful responses
         lower_msg = user_message.lower()
+        response_text = None
+
         if any(greeting in lower_msg for greeting in ['hello', 'hi ', 'hey', 'greetings']):
-            response_text = "Hello! I'm Pravus, your electronic manuals assistant. I can help answer questions about electronic devices based on their manuals. Please upload a manual or select one from your uploaded manuals to get started."
-            
-            # Translate response if needed
-            if response_language != 'en':
-                try:
-                    response_text = translator.translate(response_text, dest=response_language).text
-                except Exception as e:
-                    print(f"Translation error: {str(e)}")
-                    # Continue with English if translation fails
-            
+            # Basic greetings in different languages
+            greetings = {
+                'en': "👋 Hi! I'm your Pravus.AI Assistant, ready to help you understand and get the most out of your electronic devices. How can I assist you today?",
+                'es': "👋 ¡Hola! Soy tu Asistente Pravus.AI, listo para ayudarte a entender y aprovechar al máximo tus dispositivos electrónicos. ¿Cómo puedo ayudarte hoy?",
+                'hi': "👋 नमस्ते! मैं आपका Pravus.AI सहायक हूं, आपके इलेक्ट्रॉनिक उपकरणों को समझने और उनका सर्वोत्तम उपयोग करने में मदद करने के लिए तैयार हूं। मैं आज आपकी कैसे सहायता कर सकता हूं?",
+                'pl': "👋 Cześć! Jestem twoim Asystentem Pravus.AI, gotowym pomóc ci zrozumieć i wykorzystać maksymalnie twoje urządzenia elektroniczne. Jak mogę ci dziś pomóc?"
+            }
+            response_text = greetings.get(response_language, greetings['en'])
+
+        elif any(help_query in lower_msg for help_query in ['what can you do', 'what can you help with', 'how can you help']):
+            # Help responses in different languages
+            help_responses = {
+                'en': (
+                    "I'm your dedicated product expert, here to help you with:\n\n"
+                    "### 🔍 Product Features\n"
+                    "• Understanding device features and specifications\n"
+                    "• Getting the best performance from your device\n"
+                    "• Discovering advanced capabilities\n\n"
+                    "### 🛠️ Support & Guidance\n"
+                    "• Setup and installation instructions\n"
+                    "• Troubleshooting common issues\n"
+                    "• Step-by-step configuration\n\n"
+                    "### 💡 Maintenance\n"
+                    "• Care guidelines and best practices\n"
+                    "• Optimization tips\n"
+                    "• Safety recommendations\n\n"
+                    "*What specific aspect would you like to learn more about?*"
+                ),
+                'es': (
+                    "Soy tu experto en productos dedicado, aquí para ayudarte con:\n\n"
+                    "### 🔍 Características del Producto\n"
+                    "• Comprensión de características y especificaciones\n"
+                    "• Obtener el mejor rendimiento de tu dispositivo\n"
+                    "• Descubrir capacidades avanzadas\n\n"
+                    "### 🛠️ Soporte y Guía\n"
+                    "• Instrucciones de configuración e instalación\n"
+                    "• Solución de problemas comunes\n"
+                    "• Configuración paso a paso\n\n"
+                    "### 💡 Mantenimiento\n"
+                    "• Pautas de cuidado y mejores prácticas\n"
+                    "• Consejos de optimización\n"
+                    "• Recomendaciones de seguridad\n\n"
+                    "*¿Sobre qué aspecto específico te gustaría saber más?*"
+                ),
+                'hi': (
+                    "मैं आपका समर्पित उत्पाद विशेषज्ञ हूं, इनमें आपकी मदद के लिए:\n\n"
+                    "### 🔍 उत्पाद विशेषताएं\n"
+                    "• उपकरण विशेषताओं और विनिर्देशों को समझना\n"
+                    "• अपने उपकरण से सर्वोत्तम प्रदर्शन प्राप्त करना\n"
+                    "• उन्नत क्षमताओं की खोज\n\n"
+                    "### 🛠️ सहायता और मार्गदर्शन\n"
+                    "• सेटअप और इंस्टॉलेशन निर्देश\n"
+                    "• सामान्य समस्याओं का समाधान\n"
+                    "• चरण-दर-चरण कॉन्फ़िगरेशन\n\n"
+                    "### 💡 रखरखाव\n"
+                    "• देखभाल दिशानिर्देश और सर्वोत्तम प्रथाएं\n"
+                    "• अनुकूलन के टिप्स\n"
+                    "• सुरक्षा सिफारिशें\n\n"
+                    "*किस विशिष्ट पहलू के बारे में आप अधिक जानना चाहेंगे?*"
+                )
+            }
+            response_text = help_responses.get(response_language, help_responses['en'])
+
+        if response_text:
             return jsonify({
                 'response': response_text,
                 'sources': [],
                 'timestamp': time.time()
             })
-        
-        if any(help_query in lower_msg for help_query in ['what can you do', 'what can you help with', 'how can you help']):
-            active_manuals = [m for m in doc_processor.metadata.values() if not m.get('is_deleted', False)]
-            
-            if not active_manuals:
-                response = (
-                    "I can help you understand and navigate electronic device manuals. "
-                    "To get started, please upload a manual for your device. "
-                    "I can then help you with:\n\n"
-                    "- Understanding device features and specifications\n"
-                    "- Troubleshooting common issues\n"
-                    "- Setup and installation instructions\n"
-                    "- Maintenance and care guidelines\n\n"
-                    "Please use the upload feature to add your device manual."
-                )
-            else:
-                manuals_list = "\n".join([
-                    f"- {m.get('brand', 'Unknown')} {m.get('model', 'Unknown')}"
-                    for m in active_manuals
-                ])
-                response = (
-                    "I can help you understand and use your electronic devices. "
-                    f"I currently have access to these manuals:\n\n{manuals_list}\n\n"
-                    "I can help you with:\n"
-                    "- Understanding device features and specifications\n"
-                    "- Troubleshooting common issues\n"
-                    "- Setup and installation instructions\n"
-                    "- Maintenance and care guidelines\n\n"
-                    "Please specify which manual you'd like to learn about."
-                )
-            
-            return jsonify({
-                'response': response,
-                'sources': [],
-                'timestamp': time.time()
-            })
-        
+
         # Check if we have any documents in the vector store
         active_manuals = [m for m in doc_processor.metadata.values() if not m.get('is_deleted', False)]
         
@@ -259,7 +283,7 @@ def chat():
 @app.route('/api/upload', methods=['POST'])
 def upload_file():
     """
-    Handle file uploads with automatic metadata extraction
+    Handle file uploads with metadata from frontend
     """
     try:
         if 'file' not in request.files:
@@ -272,49 +296,50 @@ def upload_file():
             print("Error: No selected file")
             return jsonify({'success': False, 'error': 'No selected file'}), 400
         
-        # Initialize empty metadata - will be extracted from document
+        # Get metadata from form data
         metadata = {
-            'brand': 'Unknown',
-            'model': 'Unknown',
-            'language': 'en'  # Default language
+            'brand': request.form.get('brand', 'Unknown'),
+            'model': request.form.get('model', 'Unknown'),
+            'language': request.form.get('language', 'en'),
+            'product_type': request.form.get('product_type', 'Unknown'),
+            'year': request.form.get('year', str(datetime.now().year)),
+            'source': 'manual_upload',
+            'timestamp': datetime.now().isoformat()
         }
         
-        # Debug: Print initial info
         print(f"Processing file: {file.filename}")
+        print(f"Metadata received: {metadata}")
         
-        # Save file to a temporary location
+        # Save file to uploads directory with secure filename
         filename = secure_filename(file.filename)
-        temp_dir = tempfile.mkdtemp()
-        temp_path = os.path.join(temp_dir, filename)
-        file.save(temp_path)
+        file_path = os.path.join(UPLOAD_FOLDER, filename)
+        file.save(file_path)
         
-        print(f"File saved temporarily at: {temp_path}")
+        print(f"File saved at: {file_path}")
         
         try:
-            # Process the PDF and add to vector store - metadata will be extracted automatically
-            file_id = doc_processor.process_pdf(temp_path, metadata)
+            # Process the PDF and add to vector store with provided metadata
+            file_id = doc_processor.process_pdf(file_path, metadata)
             
-            # Get the stored metadata with extracted information
+            # Get the stored metadata
             file_metadata = doc_processor.metadata[file_id]
             
             # Convert timestamp to milliseconds for JavaScript
             timestamp = int(datetime.fromisoformat(file_metadata['timestamp']).timestamp() * 1000)
             
-            # Prepare response with only extracted metadata
+            # Prepare response with metadata
             response_data = {
                 'success': True,
                 'file_id': file_id,
                 'filename': file_metadata['filename'],
                 'timestamp': timestamp,
-                'language': file_metadata.get('language', 'en'),
+                'language': metadata['language'],
+                'brand': metadata['brand'],
+                'model': metadata['model'],
+                'product_type': metadata['product_type'],
+                'year': metadata['year'],
                 'message': f'Successfully uploaded and processed {file_metadata["filename"]}'
             }
-            
-            # Only include brand/model if they were extracted
-            if 'brand' in file_metadata and file_metadata['brand'] != 'Unknown':
-                response_data['brand'] = file_metadata['brand']
-            if 'model' in file_metadata and file_metadata['model'] != 'Unknown':
-                response_data['model'] = file_metadata['model']
             
             return jsonify(response_data)
         except Exception as e:
@@ -325,14 +350,12 @@ def upload_file():
                 'error': f'Error processing file: {str(e)}'
             }), 500
         finally:
-            # Clean up temporary file
+            # Clean up the uploaded file after processing
             try:
-                if os.path.exists(temp_path):
-                    os.remove(temp_path)
-                if os.path.exists(temp_dir):
-                    os.rmdir(temp_dir)
+                if os.path.exists(file_path):
+                    os.remove(file_path)
             except Exception as e:
-                print(f"Error cleaning up temporary files: {str(e)}")
+                print(f"Error cleaning up file: {str(e)}")
     except Exception as e:
         print(f"Unexpected error in upload_file: {str(e)}")
         print(traceback.format_exc())

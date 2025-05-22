@@ -300,84 +300,6 @@ class DocumentProcessor:
         self._save_metadata()
         print("All state saved successfully")
     
-    def _extract_metadata_from_content(self, text: str) -> Dict[str, str]:
-        """Extract brand and model information from document content."""
-        metadata = {}
-        
-        try:
-            # Convert text to lowercase for easier matching
-            text_lower = text.lower()
-            
-            # Common brand indicators
-            brand_indicators = [
-                'manufacturer:', 'brand:', 'made by:', 'manufactured by:',
-                'company:', 'corporation:', 'inc.:', 'ltd.:'
-            ]
-            
-            # Common model indicators
-            model_indicators = [
-                'model:', 'model no:', 'model number:', 'product:', 
-                'product no:', 'type:', 'series:', 'ref:'
-            ]
-            
-            # Try to find brand
-            for indicator in brand_indicators:
-                if indicator in text_lower:
-                    # Find the line containing the indicator
-                    lines = text_lower.split('\n')
-                    for line in lines:
-                        if indicator in line:
-                            # Extract text after the indicator
-                            brand = line.split(indicator)[1].strip()
-                            # Clean up the brand name
-                            brand = brand.split()[0] if brand else None
-                            if brand and len(brand) > 2:  # Avoid single letters or empty strings
-                                metadata['brand'] = brand.title()
-                            break
-            
-            # Try to find model
-            for indicator in model_indicators:
-                if indicator in text_lower:
-                    # Find the line containing the indicator
-                    lines = text_lower.split('\n')
-                    for line in lines:
-                        if indicator in line:
-                            # Extract text after the indicator
-                            model = line.split(indicator)[1].strip()
-                            # Clean up the model name
-                            model = model.split()[0] if model else None
-                            if model and len(model) > 1:  # Avoid single letters
-                                metadata['model'] = model.upper()
-                            break
-            
-            # If still not found, try to find patterns in text
-            if 'brand' not in metadata or 'model' not in metadata:
-                # Look for common patterns in first few paragraphs
-                first_page = text[:1000]  # Look in first 1000 characters
-                
-                # Common patterns like "BrandName ModelXYZ" or "BrandName™ ModelXYZ"
-                import re
-                patterns = [
-                    r'([A-Z][a-zA-Z]+)[\s™®©]+([A-Z0-9-]+)',  # BrandName ModelXYZ
-                    r'([A-Z][a-zA-Z]+)[\s™®©]+([A-Z0-9-]+\s[A-Z0-9-]+)',  # BrandName Model XYZ
-                ]
-                
-                for pattern in patterns:
-                    matches = re.findall(pattern, first_page)
-                    if matches:
-                        potential_brand, potential_model = matches[0]
-                        if 'brand' not in metadata and len(potential_brand) > 2:
-                            metadata['brand'] = potential_brand
-                        if 'model' not in metadata and len(potential_model) > 1:
-                            metadata['model'] = potential_model.strip()
-                        break
-            
-            return metadata
-            
-        except Exception as e:
-            print(f"Error extracting metadata from content: {str(e)}")
-            return metadata
-
     def _detect_language(self, text: str) -> str:
         """Detect the language of the text."""
         try:
@@ -398,19 +320,14 @@ class DocumentProcessor:
             if not pages:
                 raise ValueError("No content found in PDF")
             
-            # Extract metadata from first page content
+            # Get first page text for language detection
             first_page_text = pages[0].page_content if pages else ""
-            extracted_metadata = self._extract_metadata_from_content(first_page_text)
             
-            # Detect document language
-            doc_language = self._detect_language(first_page_text)
+            # Detect document language if not provided
+            doc_language = metadata.get('language', 'en')
             if doc_language not in self.language_indices:
-                print(f"Unsupported language detected: {doc_language}, defaulting to English")
+                print(f"Unsupported language: {doc_language}, defaulting to English")
                 doc_language = 'en'
-            
-            # Update metadata with extracted values and language
-            metadata.update(extracted_metadata)
-            metadata['language'] = doc_language
             
             # Enhanced text splitting with better chunking strategy
             text_splitter = RecursiveCharacterTextSplitter(
@@ -442,15 +359,18 @@ class DocumentProcessor:
                 chunks = text_splitter.split_documents([page_doc])
                 
                 for j, chunk in enumerate(chunks):
-                    # Enhanced metadata
+                    # Preserve user-provided metadata and add chunk-specific metadata
                     chunk.metadata.update({
                         'file_id': file_id,
                         'page': i + 1,
                         'chunk': j + 1,
                         'total_chunks_in_page': len(chunks),
                         'filename': os.path.basename(file_path),
-                        'brand': metadata.get('brand', 'Unknown'),
-                        'model': metadata.get('model', 'Unknown'),
+                        'brand': metadata.get('brand', 'Unknown'),  # Use provided brand
+                        'model': metadata.get('model', 'Unknown'),  # Use provided model
+                        'product_type': metadata.get('product_type', 'Unknown'),  # Add product type
+                        'year': metadata.get('year', str(datetime.now().year)),  # Add year
+                        'language': doc_language,
                         'timestamp': datetime.now().isoformat(),
                         'is_start_of_page': j == 0,
                         'is_end_of_page': j == len(chunks) - 1
@@ -475,11 +395,13 @@ class DocumentProcessor:
             start_idx = len(self.documents)
             self.documents.extend(all_chunks)
             
-            # Enhanced metadata storage
+            # Store metadata
             self.metadata[file_id] = {
                 'filename': os.path.basename(file_path),
-                'brand': metadata.get('brand', 'Unknown'),
-                'model': metadata.get('model', 'Unknown'),
+                'brand': metadata.get('brand', 'Unknown'),  # Use provided brand
+                'model': metadata.get('model', 'Unknown'),  # Use provided model
+                'product_type': metadata.get('product_type', 'Unknown'),  # Add product type
+                'year': metadata.get('year', str(datetime.now().year)),  # Add year
                 'timestamp': datetime.now().isoformat(),
                 'num_pages': len(pages),
                 'num_chunks': len(all_chunks),
