@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { 
   Box, 
   TextField, 
@@ -233,9 +233,10 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
   const { t, i18n } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
+  const { language } = useParams<{ language: string }>();
   const manual = location.state?.manual;
   const categoryId = location.state?.categoryId;
-  const currentLanguage = i18n.language;
+  const currentLanguage = language || i18n.language;
   
   const [messages, setMessages] = useState<Message[]>([{
     id: 1,
@@ -278,6 +279,50 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+
+  // Set the language from URL parameter
+  useEffect(() => {
+    if (language && language !== i18n.language) {
+      i18n.changeLanguage(language);
+    }
+  }, [language, i18n]);
+
+  // Update welcome message when language changes
+  useEffect(() => {
+    const welcomeMessage = manual 
+      ? `# 👋 ${t('chat.welcome')}\n\n` +
+        `${t('chat.welcomeManual', { brand: manual.brand, model: manual.model })}\n\n` +
+        `### 🔍 ${t('chat.features.title')}\n` +
+        `• ${t('chat.features.understand')}\n` +
+        `• ${t('chat.features.performance')}\n` +
+        `• ${t('chat.features.discover')}\n\n` +
+        `### 🛠️ ${t('chat.setup.title')}\n` +
+        `• ${t('chat.setup.installation')}\n` +
+        `• ${t('chat.setup.configuration')}\n` +
+        `• ${t('chat.setup.troubleshooting')}\n\n` +
+        `### 💡 ${t('chat.maintenance.title')}\n` +
+        `• ${t('chat.maintenance.practices')}\n` +
+        `• ${t('chat.maintenance.tips')}\n` +
+        `• ${t('chat.maintenance.safety')}\n\n` +
+        `*${t('chat.assistPrompt', { brand: manual.brand, model: manual.model })}*`
+      : `# 👋 ${t('chat.welcome')}\n\n` +
+        `${t('chat.welcomeGeneral')}\n\n` +
+        `### 🌟 ${t('chat.capabilities.title')}\n` +
+        `• ${t('chat.capabilities.features')}\n` +
+        `• ${t('chat.capabilities.support')}\n` +
+        `• ${t('chat.capabilities.troubleshooting')}\n` +
+        `• ${t('chat.capabilities.maintenance')}\n\n` +
+        `*${t('chat.generalPrompt')}*`;
+
+    setMessages(prev => [
+      {
+        id: 1,
+        text: welcomeMessage,
+        sender: 'bot'
+      },
+      ...prev.slice(1) // Keep all messages except the first welcome message
+    ]);
+  }, [currentLanguage, t, manual]);
 
   // Auto-scroll to bottom of messages
   useEffect(() => {
@@ -457,6 +502,9 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
               </Typography>
               <Typography variant="body2" color="text.secondary">
                 {manual.product_type}
+              </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                Language: {currentLanguage.toUpperCase()}
               </Typography>
             </Box>
           )}

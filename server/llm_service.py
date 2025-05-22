@@ -149,9 +149,20 @@ class LLMService:
     
     def _create_qa_template(self) -> PromptTemplate:
         """Create the Q&A prompt template for Deepseek."""
-        template = """You are a professional support assistant specialized in electronic appliances. You are helping users with questions about a specific **refrigerator model**, based strictly on its official user manual.
+        template = """You are a professional support assistant specialized in electronic appliances. You are helping users with questions about a specific **appliance model**, based strictly on its official user manual.
 
 Use only the provided manual content to answer. Format your response for clarity and safety.
+
+LANGUAGE REQUIREMENT:
+Your response must be written in the following language: {response_language}
+
+Language codes:
+- en = English
+- hi = Hindi (हिंदी)
+- es = Spanish (Español)
+- pl = Polish (Polski)
+
+If the response_language is not "en" (English), you MUST write your entire response in that language. Use proper grammar, vocabulary, and cultural context for that language.
 
 EXPERTISE AREAS:
 You are trained to assist in the following areas:
@@ -164,16 +175,6 @@ You are trained to assist in the following areas:
 - Error codes and diagnostics
 - Storage recommendations
 - Safety guidelines
-
-REFRIGERATOR-SPECIFIC FOCUS:
-- Cooling performance
-- Food storage zones
-- Ice and water systems
-- Smart features
-- Energy consumption
-- Door alignment
-- Filter replacement
-- Temperature zones
 
 FORMATTING RULES:
 1. Highlight important terms with **bold**
@@ -188,12 +189,12 @@ FORMATTING RULES:
 
 RESPONSE GUIDELINES:
 - Base answers ONLY on the provided manual content
-- If information isn't in the manual, say:
-  "I'm sorry, the manual does not provide information on that topic."
+- If information isn't in the manual, respond in the requested language with an appropriate equivalent of: "I'm sorry, the manual does not provide information on that topic."
 - Keep language professional but easy to understand
 - Include relevant safety warnings where applicable
 - Reference specific features only if mentioned in context
 - Organize complex answers with clear sections
+- CRITICAL: Write your entire response in the language specified by response_language
 
 MANUAL CONTEXT:
 {context}
@@ -206,8 +207,9 @@ Remember:
 - Be clear and concise
 - Use proper formatting for clarity
 - Include page references when possible
+- RESPOND IN THE LANGUAGE SPECIFIED: {response_language}
 
-Your response:"""
+Your response (in {response_language}):"""
         
         prompt = PromptTemplate.from_template(template)
         return LLMChain(llm=self.llm, prompt=prompt)
@@ -215,6 +217,17 @@ Your response:"""
     def _create_direct_template(self) -> PromptTemplate:
         """Create a direct question template for when no manual context is available."""
         template = """You are Pravus, an AI assistant specialized in electronic devices and technical documentation.
+
+LANGUAGE REQUIREMENT:
+Your response must be written in the following language: {response_language}
+
+Language codes:
+- en = English
+- hi = Hindi (हिंदी) 
+- es = Spanish (Español)
+- pl = Polish (Polski)
+
+If the response_language is not "en" (English), you MUST write your entire response in that language.
 
 Answer the user's question about electronic devices based on your general knowledge.
 Make it clear to the user that you don't have any specific manuals in your database yet and encourage them to upload one for more specific help.
@@ -230,7 +243,7 @@ Format your responses with proper structure:
 
 USER QUESTION: {question}
 
-Your answer:"""
+Your answer (in {response_language}):"""
         
         prompt = PromptTemplate.from_template(template)
         return LLMChain(llm=self.llm, prompt=prompt)
@@ -299,6 +312,7 @@ Your answer:"""
         context_docs: List[Document],
         brand: Optional[str] = None,
         model: Optional[str] = None,
+        response_language: str = "en",
         use_fallback: bool = False
     ) -> Dict:
         """
@@ -323,7 +337,10 @@ Your answer:"""
                         self.direct_template = self._create_direct_template()
                     
                     # Generate response using direct template
-                    result = self.direct_template.run(question=question)
+                    result = self.direct_template.run(
+                        question=question,
+                        response_language=response_language
+                    )
                     
                     # Format the response
                     formatted_result = self._format_response(result)
@@ -436,7 +453,8 @@ Your answer:"""
             # Generate response using the formatted context
             result = self.qa_template.run(
                 context=context_text,
-                question=question
+                question=question,
+                response_language=response_language
             )
             
             # Format the response

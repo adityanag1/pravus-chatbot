@@ -134,10 +134,14 @@ export const uploadFile = async (
  * Get list of uploaded files
  */
 export const getFiles = async (): Promise<FileData[]> => {
-  const response = await axios.get(`${API_BASE_URL}/files`);
-  // Handle both old format {"files": [...]} and new format [...]
-  const data = response.data;
-  return Array.isArray(data) ? data : data.files || [];
+  try {
+    const response = await axios.get(`${API_BASE_URL}/files`);
+    // Handle both array and object responses for backward compatibility
+    return Array.isArray(response.data) ? response.data : response.data.files || [];
+  } catch (error) {
+    console.error('Failed to get files:', error);
+    throw error;
+  }
 };
 
 /**
