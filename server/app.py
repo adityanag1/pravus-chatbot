@@ -310,6 +310,32 @@ def upload_file():
         print(f"Processing file: {file.filename}")
         print(f"Metadata received: {metadata}")
         
+        # Check if this manual already exists
+        existing_manuals = doc_processor.get_all_manuals()
+        for existing in existing_manuals:
+            if (existing.get('brand') == metadata['brand'] and 
+                existing.get('model') == metadata['model'] and
+                existing.get('language') == metadata['language']):
+                
+                print(f"Manual already exists: {metadata['brand']} {metadata['model']} ({metadata['language']})")
+                
+                # Return existing manual info instead of re-processing
+                timestamp = int(datetime.fromisoformat(existing['timestamp']).timestamp() * 1000)
+                
+                return jsonify({
+                    'success': True,
+                    'file_id': existing['file_id'],
+                    'filename': existing['filename'],
+                    'timestamp': timestamp,
+                    'language': existing.get('language', 'en'),
+                    'brand': existing.get('brand', 'Unknown'),
+                    'model': existing.get('model', 'Unknown'),
+                    'product_type': existing.get('product_type', 'Unknown'),
+                    'year': existing.get('year', '2023'),
+                    'message': f'Manual already exists in database: {existing["filename"]}',
+                    'cached': True
+                })
+        
         # Save file to uploads directory with secure filename
         filename = secure_filename(file.filename)
         file_path = os.path.join(UPLOAD_FOLDER, filename)
@@ -472,9 +498,7 @@ def get_files():
         
         files.append(file_data)
     
-    return jsonify({
-        'files': files
-    })
+    return jsonify(files)
 
 @app.route('/api/files/<file_id>', methods=['DELETE'])
 def delete_file(file_id):

@@ -12,7 +12,7 @@ export const washingMachineMappings: Record<string, ManualMapping> = {
   },
   'SW80SP SW70SP': {
     modelNumber: 'SW80SP SW70SP',
-    pdfPath: '/manuals/washing-machines/Samsung SW80SP SW70SP User Manual.pdf',
+    pdfPath: '/manuals/washing-machines/Samsung SW80SP  SW70SP User Manual.pdf',
     languages: ['en']
   },
   'WA91V3': {

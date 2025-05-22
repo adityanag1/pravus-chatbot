@@ -64,11 +64,32 @@ const ManualScreen: React.FC = () => {
   const { t, i18n } = useTranslation();
   const { categoryId } = useParams<{ categoryId: string }>();
   const [manuals, setManuals] = useState<ManualMetadata[]>([]);
+  const [cachedManuals, setCachedManuals] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [uploadingManual, setUploadingManual] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
   const navigate = useNavigate();
+
+  // Load cached manuals from the server
+  useEffect(() => {
+    const loadCachedManuals = async () => {
+      try {
+        const files = await apiService.getFiles();
+        const cachedSet = new Set<string>();
+        files.forEach(file => {
+          if (file.brand && file.model) {
+            cachedSet.add(`${file.brand}-${file.model}`);
+          }
+        });
+        setCachedManuals(cachedSet);
+      } catch (error) {
+        console.error('Failed to load cached manuals:', error);
+      }
+    };
+
+    loadCachedManuals();
+  }, []);
 
   useEffect(() => {
     let mockManuals: ManualMetadata[];
@@ -131,13 +152,32 @@ const ManualScreen: React.FC = () => {
     
     if (mapping) {
       try {
-        setUploadingManual(model);
-        setError(null);
-        setUploadProgress(0);
-        
         // Get the current language or fallback to English
         const currentLanguage = i18n.language;
         const selectedLanguage = mapping.languages.includes(currentLanguage) ? currentLanguage : 'en';
+        
+        // Check if manual is already cached
+        const manualKey = `${manual.brand || 'Samsung'}-${model}`;
+        const isCached = cachedManuals.has(manualKey);
+        
+        if (isCached) {
+          // Navigate directly to chat if manual is already cached
+          navigate(`/chat/${selectedLanguage}`, {
+            state: {
+              manual: {
+                ...manual,
+                pdfPath: mapping.pdfPath,
+                language: selectedLanguage,
+                cached: true
+              }
+            }
+          });
+          return;
+        }
+        
+        setUploadingManual(model);
+        setError(null);
+        setUploadProgress(0);
         
         // Start progress simulation
         const progressInterval = setInterval(() => {
@@ -153,10 +193,22 @@ const ManualScreen: React.FC = () => {
         // Fetch the PDF file from the public directory
         const pdfResponse = await fetch(mapping.pdfPath);
         if (!pdfResponse.ok) {
-          throw new Error('Failed to fetch manual PDF');
+          throw new Error(`Failed to fetch manual PDF: ${pdfResponse.status} ${pdfResponse.statusText}`);
+        }
+        
+        // Verify content type
+        const contentType = pdfResponse.headers.get('content-type');
+        if (!contentType || !contentType.includes('application/pdf')) {
+          console.warn(`Expected PDF but got content-type: ${contentType}`);
+          // Continue anyway, but log the warning
         }
         
         const pdfBlob = await pdfResponse.blob();
+        
+        // Verify blob size
+        if (pdfBlob.size === 0) {
+          throw new Error('PDF file is empty');
+        }
         
         // Create File object with proper name
         const fileName = `${model}_${selectedLanguage}.pdf`;
@@ -170,6 +222,9 @@ const ManualScreen: React.FC = () => {
           product_type: manual.product_type || getProductType(model),
           year: manual.year || '2023'
         });
+        
+        // Update cached manuals set
+        setCachedManuals(prev => new Set(prev).add(manualKey));
         
         // Complete the progress bar
         clearInterval(progressInterval);
@@ -264,12 +319,16 @@ const ManualScreen: React.FC = () => {
             const model = manual.model as keyof typeof washingMachineMappings;
             const mapping = washingMachineMappings[model];
             const isUploading = uploadingManual === model;
+            const manualKey = `${manual.brand || 'Samsung'}-${model}`;
+            const isCached = cachedManuals.has(manualKey);
             
             return (
               <ManualCard key={index}>
-                <Typography variant="h6" gutterBottom>
-                  {manual.brand} {manual.model}
-                </Typography>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1 }}>
+                  <Typography variant="h6" gutterBottom>
+                    {manual.brand} {manual.model}
+                  </Typography>
+                </Box>
                 <Typography variant="body2" color="textSecondary" paragraph>
                   {manual.product_type}
                 </Typography>
@@ -292,6 +351,8 @@ const ManualScreen: React.FC = () => {
                 >
                   {isUploading ? (
                     <CircularProgress size={24} color="inherit" />
+                  ) : isCached ? (
+                    'Open Chat'
                   ) : mapping ? (
                     t('productDetails.availableManuals')
                   ) : (

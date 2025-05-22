@@ -73,12 +73,13 @@ const CategoryCard = styled(Card)(({ theme }) => ({
   backgroundColor: theme.palette.background.paper,
   transition: 'all 0.3s ease-in-out',
   border: `1px solid ${theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)'}`,
+  borderRadius: '20px',
   '&:hover': {
-    transform: 'translateY(-8px)',
+    transform: 'translateY(-12px)',
     boxShadow: theme.palette.mode === 'dark'
-      ? '0 8px 30px rgba(0,0,0,0.3)'
-      : '0 8px 30px rgba(37, 99, 235, 0.1)',
-    borderColor: theme.palette.mode === 'dark' ? theme.palette.primary.dark : theme.palette.primary.light,
+      ? '0 16px 40px rgba(0,0,0,0.4)'
+      : '0 16px 40px rgba(37, 99, 235, 0.15)',
+    borderColor: theme.palette.mode === 'dark' ? theme.palette.primary.light : theme.palette.primary.main,
   }
 }));
 
@@ -143,14 +144,15 @@ const FeatureCard = styled(Card)(({ theme }) => ({
   backgroundColor: theme.palette.background.paper,
   transition: 'all 0.3s ease-in-out',
   border: `1px solid ${theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)'}`,
+  borderRadius: '20px',
   '&:hover': {
-    transform: 'translateY(-8px)',
+    transform: 'translateY(-10px)',
     boxShadow: theme.palette.mode === 'dark'
-      ? '0 8px 30px rgba(0,0,0,0.3)'
-      : '0 8px 30px rgba(37, 99, 235, 0.1)',
+      ? '0 12px 35px rgba(0,0,0,0.4)'
+      : '0 12px 35px rgba(37, 99, 235, 0.15)',
     '& .MuiSvgIcon-root': {
       color: theme.palette.secondary.main,
-      transform: 'scale(1.1)',
+      transform: 'scale(1.15)',
     }
   }
 }));

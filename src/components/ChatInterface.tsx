@@ -30,6 +30,7 @@ import {
   ThumbUp as ThumbUpIcon,
   ThumbDown as ThumbDownIcon,
   Star as StarIcon,
+  Delete as DeleteIcon,
 } from '@mui/icons-material';
 // @ts-ignore
 import ReactMarkdown from 'react-markdown';
@@ -271,6 +272,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
   const [ticketDialogOpen, setTicketDialogOpen] = useState(false);
   const [ticketDescription, setTicketDescription] = useState('');
   const [showTicketSuccess, setShowTicketSuccess] = useState(false);
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const theme = useTheme();
@@ -367,6 +369,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
   };
 
   const handleClearDatabase = async () => {
+    setClearConfirmOpen(false);
     try {
       const response = await fetch('http://localhost:5000/api/database/clear', {
         method: 'POST',
@@ -374,6 +377,9 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
       
       if (!response.ok) {
         console.error('Failed to clear database');
+      } else {
+        // Navigate back to home after clearing database
+        navigate('/');
       }
     } catch (error) {
       console.error('Error clearing database:', error);
@@ -388,7 +394,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
         toggleColorMode={toggleColorMode} 
         showMobileMenu={isMobile}
         onMobileMenuClick={() => setDrawerOpen(!drawerOpen)}
-        onBackClick={handleClearDatabase}
+        onBackClick={handleBack}
         hideLanguageSelector={true}
       />
 
@@ -452,6 +458,16 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
             sx={{ justifyContent: 'flex-start', mb: 1 }}
           >
             {mode === 'dark' ? 'Light Mode' : 'Dark Mode'}
+          </Button>
+          
+          <Button 
+            variant="text" 
+            startIcon={<DeleteIcon />}
+            onClick={() => setClearConfirmOpen(true)}
+            color="error"
+            sx={{ justifyContent: 'flex-start', mb: 1 }}
+          >
+            Clear Database
           </Button>
         </Box>
       </Drawer>
@@ -603,6 +619,22 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
             <Button onClick={() => setTicketDialogOpen(false)}>Cancel</Button>
             <Button onClick={handleTicketSubmit} variant="contained" disabled={!ticketDescription.trim()}>
               Submit Ticket
+            </Button>
+          </DialogActions>
+        </Dialog>
+
+        {/* Clear Database Confirmation Dialog */}
+        <Dialog open={clearConfirmOpen} onClose={() => setClearConfirmOpen(false)}>
+          <DialogTitle>Clear Database</DialogTitle>
+          <DialogContent>
+            <Typography>
+              Are you sure you want to clear the entire database? This will remove all uploaded manuals and their processed data. This action cannot be undone.
+            </Typography>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setClearConfirmOpen(false)}>Cancel</Button>
+            <Button onClick={handleClearDatabase} variant="contained" color="error">
+              Clear Database
             </Button>
           </DialogActions>
         </Dialog>

@@ -24,6 +24,14 @@ const MainContent = styled(Box)(({ theme }) => ({
   overflowX: 'hidden',
   overflowY: 'auto',
   WebkitOverflowScrolling: 'touch',
+  // Hide scrollbar completely
+  '&::-webkit-scrollbar': {
+    display: 'none',
+    width: 0,
+  },
+  // Firefox
+  scrollbarWidth: 'none',
+  msOverflowStyle: 'none', // IE/Edge
 }));
 
 const App: React.FC = () => {

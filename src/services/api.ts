@@ -135,7 +135,9 @@ export const uploadFile = async (
  */
 export const getFiles = async (): Promise<FileData[]> => {
   const response = await axios.get(`${API_BASE_URL}/files`);
-  return response.data;
+  // Handle both old format {"files": [...]} and new format [...]
+  const data = response.data;
+  return Array.isArray(data) ? data : data.files || [];
 };
 
 /**
