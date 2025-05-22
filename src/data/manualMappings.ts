@@ -5,59 +5,39 @@ export interface ManualMapping {
 }
 
 export const washingMachineMappings: Record<string, ManualMapping> = {
-  'WW90T534DAW': {
-    modelNumber: 'WW90T534DAW',
-    pdfPath: '/manuals/washing-machines/WW90T534DAW.pdf',
-    languages: ['en', 'es', 'hi', 'pl']
+  'DC68-03144B-0': {
+    modelNumber: 'DC68-03144B-0',
+    pdfPath: '/manuals/washing-machines/Samsung DC68-03144B-01 Owner`s manual.pdf',
+    languages: ['en']
   },
-  'WA50R5400AW': {
-    modelNumber: 'WA50R5400AW',
-    pdfPath: '/manuals/washing-machines/WA50R5400AW.pdf',
-    languages: ['en', 'es', 'hi', 'pl']
+  'SW80SP SW70SP': {
+    modelNumber: 'SW80SP SW70SP',
+    pdfPath: '/manuals/washing-machines/Samsung SW80SP SW70SP User Manual.pdf',
+    languages: ['en']
   },
-  'WF45T6000AW': {
-    modelNumber: 'WF45T6000AW',
-    pdfPath: '/manuals/washing-machines/WF45T6000AW.pdf',
-    languages: ['en', 'es', 'hi', 'pl']
+  'WA91V3': {
+    modelNumber: 'WA91V3',
+    pdfPath: '/manuals/washing-machines/Samsung WA91V3 User Manual.pdf',
+    languages: ['en']
   },
-  'WF45R6300AV': {
-    modelNumber: 'WF45R6300AV',
-    pdfPath: '/manuals/washing-machines/WF45R6300AV.pdf',
-    languages: ['en', 'es', 'hi', 'pl']
+  'DC68-02657F': {
+    modelNumber: 'DC68-02657F',
+    pdfPath: '/manuals/washing-machines/Samsung Washer DC68-02657F User Guide.pdf',
+    languages: ['en']
   },
-  'WF50A8600AV': {
-    modelNumber: 'WF50A8600AV',
-    pdfPath: '/manuals/washing-machines/WF50A8600AV.pdf',
-    languages: ['en', 'es', 'hi', 'pl']
+  'WD1102XVM': {
+    modelNumber: 'WD1102XVM',
+    pdfPath: '/manuals/washing-machines/Samsung WasherDryer WD1102XVM User Manual.pdf',
+    languages: ['en']
   },
-  'WA52A5500AC': {
-    modelNumber: 'WA52A5500AC',
-    pdfPath: '/manuals/washing-machines/WA52A5500AC.pdf',
-    languages: ['en', 'es', 'hi', 'pl']
+  'WA50F9A8DSW': {
+    modelNumber: 'WA50F9A8DSW',
+    pdfPath: '/manuals/washing-machines/Samsung Washing Machine WA50F9A8DSW.pdf',
+    languages: ['en']
   },
-  'WF45T6200AW': {
-    modelNumber: 'WF45T6200AW',
-    pdfPath: '/manuals/washing-machines/WF45T6200AW.pdf',
-    languages: ['en', 'es', 'hi', 'pl']
-  },
-  'WF50K7500AV': {
-    modelNumber: 'WF50K7500AV',
-    pdfPath: '/manuals/washing-machines/WF50K7500AV.pdf',
-    languages: ['en', 'es', 'hi', 'pl']
-  },
-  'WF45R6100AC': {
-    modelNumber: 'WF45R6100AC',
-    pdfPath: '/manuals/washing-machines/WF45R6100AC.pdf',
-    languages: ['en', 'es', 'hi', 'pl']
-  },
-  'WF45T6500AV': {
-    modelNumber: 'WF45T6500AV',
-    pdfPath: '/manuals/washing-machines/WF45T6500AV.pdf',
-    languages: ['en', 'es', 'hi', 'pl']
-  },
-  'WA54T6000AX': {
-    modelNumber: 'WA54T6000AX',
-    pdfPath: '/manuals/washing-machines/top_loading_washing_machine.pdf',
+  'WF0804X8E': {
+    modelNumber: 'WF0804X8E',
+    pdfPath: '/manuals/washing-machines/Samsung WF0804X8E 8kg 1400rpm Ecobubble VRT Washing Machine User manual.pdf',
     languages: ['en']
   }
 }; 
