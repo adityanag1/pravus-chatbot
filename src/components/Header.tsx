@@ -72,6 +72,7 @@ interface HeaderProps {
   showMobileMenu?: boolean;
   onMobileMenuClick?: () => void;
   onBackClick?: () => void;
+  hideLanguageSelector?: boolean;
 }
 
 const LANGUAGES = [
@@ -86,7 +87,8 @@ const Header: React.FC<HeaderProps> = ({
   toggleColorMode,
   showMobileMenu,
   onMobileMenuClick,
-  onBackClick
+  onBackClick,
+  hideLanguageSelector = false
 }) => {
   const theme = useTheme();
   const { t, i18n } = useTranslation();
@@ -151,48 +153,52 @@ const Header: React.FC<HeaderProps> = ({
         </Box>
 
         <HeaderActions>
-          <Button
-            startIcon={<LanguageIcon />}
-            onClick={handleLanguageMenuOpen}
-            sx={{
-              textTransform: 'none',
-              display: { xs: 'none', sm: 'flex' },
-              color: theme.palette.mode === 'dark' ? 'white' : '#2565AE'
-            }}
-          >
-            {t('language')}
-          </Button>
-          
-          <Menu
-            anchorEl={languageMenu}
-            open={Boolean(languageMenu)}
-            onClose={handleLanguageMenuClose}
-            PaperProps={{
-              sx: {
-                mt: 1.5,
-                minWidth: 180,
-                backgroundColor: theme.palette.mode === 'dark' ? '#2f2f2f' : '#ffffff',
-              }
-            }}
-          >
-            {LANGUAGES.map((language) => (
-              <MenuItem
-                key={language.code}
-                onClick={() => handleLanguageSelect(language.code)}
+          {!hideLanguageSelector && (
+            <>
+              <Button
+                startIcon={<LanguageIcon />}
+                onClick={handleLanguageMenuOpen}
                 sx={{
-                  py: 1,
-                  px: 2,
+                  textTransform: 'none',
+                  display: { xs: 'none', sm: 'flex' },
+                  color: theme.palette.mode === 'dark' ? 'white' : '#2565AE'
                 }}
               >
-                <ListItemText>{language.label}</ListItemText>
-                {i18n.language === language.code && (
-                  <ListItemIcon sx={{ minWidth: 'auto', ml: 1 }}>
-                    <CheckIcon  />
-                  </ListItemIcon>
-                )}
-              </MenuItem>
-            ))}
-          </Menu>
+                {t('language')}
+              </Button>
+              
+              <Menu
+                anchorEl={languageMenu}
+                open={Boolean(languageMenu)}
+                onClose={handleLanguageMenuClose}
+                PaperProps={{
+                  sx: {
+                    mt: 1.5,
+                    minWidth: 180,
+                    backgroundColor: theme.palette.mode === 'dark' ? '#2f2f2f' : '#ffffff',
+                  }
+                }}
+              >
+                {LANGUAGES.map((language) => (
+                  <MenuItem
+                    key={language.code}
+                    onClick={() => handleLanguageSelect(language.code)}
+                    sx={{
+                      py: 1,
+                      px: 2,
+                    }}
+                  >
+                    <ListItemText>{language.label}</ListItemText>
+                    {i18n.language === language.code && (
+                      <ListItemIcon sx={{ minWidth: 'auto', ml: 1 }}>
+                        <CheckIcon  />
+                      </ListItemIcon>
+                    )}
+                  </MenuItem>
+                ))}
+              </Menu>
+            </>
+          )}
           
           <Tooltip title={mode === 'dark' ? t('lightMode') : t('darkMode')}>
             <IconButton onClick={toggleColorMode} color="inherit">

@@ -389,6 +389,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
         showMobileMenu={isMobile}
         onMobileMenuClick={() => setDrawerOpen(!drawerOpen)}
         onBackClick={handleClearDatabase}
+        hideLanguageSelector={true}
       />
 
       {/* Sidebar */}
