@@ -234,6 +234,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
   const location = useLocation();
   const navigate = useNavigate();
   const manual = location.state?.manual;
+  const categoryId = location.state?.categoryId;
   const currentLanguage = i18n.language;
   
   const [messages, setMessages] = useState<Message[]>([{
@@ -365,7 +366,21 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
   };
 
   const handleBack = () => {
-    navigate(-1);
+    // Navigate back to the specific category page
+    if (categoryId) {
+      navigate(`/category/${categoryId}`);
+    } else {
+      // Fallback: Navigate based on the manual's context
+      if (manual?.product_type?.toLowerCase().includes('washing') || 
+          manual?.product_type?.toLowerCase().includes('appliance')) {
+        navigate('/category/home_appliances');
+      } else if (manual?.product_type?.toLowerCase().includes('tv')) {
+        navigate('/category/tv_video');
+      } else {
+        // Default fallback to home page
+        navigate('/');
+      }
+    }
   };
 
   const handleClearDatabase = async () => {

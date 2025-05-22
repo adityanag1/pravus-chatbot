@@ -101,8 +101,20 @@ const Header: React.FC<HeaderProps> = ({
   const handleBack = () => {
     if (onBackClick) {
       onBackClick();
+    } else {
+      // Smart back navigation based on current path
+      if (location.pathname.startsWith('/chat/')) {
+        // From chat, don't use navigate(-1) as it's unreliable
+        // Let the ChatInterface handle its own back navigation
+        navigate(-1);
+      } else if (location.pathname.startsWith('/category/')) {
+        // From category pages, go back to home
+        navigate('/');
+      } else {
+        // Default behavior
+        navigate(-1);
+      }
     }
-    navigate(-1);
   };
 
   const handleLogoClick = () => {

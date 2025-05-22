@@ -207,7 +207,8 @@ const ManualScreen: React.FC = () => {
                 pdfPath: mapping.pdfPath,
                 language: selectedLanguage,
                 cached: true
-              }
+              },
+              categoryId: categoryId
             }
           });
           return;
@@ -260,7 +261,8 @@ const ManualScreen: React.FC = () => {
               pdfPath: mapping.pdfPath,
               language: selectedLanguage,
               file_id: uploadResponse.file_id
-            }
+            },
+            categoryId: categoryId
           }
         });
 
