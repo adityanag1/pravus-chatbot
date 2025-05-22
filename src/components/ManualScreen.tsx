@@ -413,11 +413,11 @@ const ManualScreen: React.FC = () => {
                   {isUploading ? (
                     <CircularProgress size={24} sx={{ color: '#21CBF3' }} />
                   ) : isCached ? (
-                    'Open Chat'
+                    'Chat with AI Assistant'
                   ) : mapping ? (
-                    t('productDetails.availableManuals')
+                    'Chat with AI Assistant'
                   ) : (
-                    t('productDetails.unavailable')
+                    'Manual Not Available'
                   )}
                 </Button>
               </ManualCard>
