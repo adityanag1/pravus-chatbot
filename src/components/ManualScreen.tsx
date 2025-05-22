@@ -24,25 +24,6 @@ const PageContainer = styled(Box)(({ theme }) => ({
     ? 'linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 50%, #16213e 100%)'
     : 'linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%)',
   scrollBehavior: 'smooth',
-  // Custom scrollbar styling
-  '&::-webkit-scrollbar': {
-    width: '8px',
-  },
-  '&::-webkit-scrollbar-track': {
-    background: theme.palette.mode === 'dark' ? '#1a1a1a' : '#f1f1f1',
-    borderRadius: '10px',
-  },
-  '&::-webkit-scrollbar-thumb': {
-    background: theme.palette.mode === 'dark' 
-      ? 'linear-gradient(45deg, #667eea 0%, #764ba2 100%)'
-      : 'linear-gradient(45deg, #667eea 0%, #764ba2 100%)',
-    borderRadius: '10px',
-  },
-  '&::-webkit-scrollbar-thumb:hover': {
-    background: theme.palette.mode === 'dark' 
-      ? 'linear-gradient(45deg, #5a6fd8 0%, #6a4190 100%)'
-      : 'linear-gradient(45deg, #5a6fd8 0%, #6a4190 100%)',
-  },
 }));
 
 const ManualCard = styled(Card)(({ theme }) => ({
@@ -72,16 +53,16 @@ const ManualCard = styled(Card)(({ theme }) => ({
     right: 0,
     height: '2px',
     background: theme.palette.mode === 'dark'
-      ? 'linear-gradient(90deg, #667eea 0%, #764ba2 50%, #f093fb 100%)'
-      : 'linear-gradient(90deg, #667eea 0%, #764ba2 50%, #f093fb 100%)',
+      ? 'linear-gradient(90deg, #2196F3 30%, #21CBF3 90%)'
+      : 'linear-gradient(90deg, #2196F3 30%, #21CBF3 90%)',
     opacity: 0,
     transition: 'opacity 0.3s ease',
   },
   '&:hover': {
     transform: 'translateY(-8px) scale(1.02)',
     boxShadow: theme.palette.mode === 'dark'
-      ? '0 20px 40px rgba(102, 126, 234, 0.3)'
-      : '0 20px 40px rgba(102, 126, 234, 0.2)',
+      ? '0 20px 40px rgba(33, 150, 243, 0.3)'
+      : '0 20px 40px rgba(33, 203, 243, 0.2)',
     '&::before': {
       opacity: 1,
     },
@@ -100,8 +81,8 @@ const LoadingContainer = styled(Box)(({ theme }) => ({
   margin: theme.spacing(2),
   '& .MuiCircularProgress-root': {
     color: theme.palette.mode === 'dark' 
-      ? '#667eea' 
-      : '#764ba2',
+      ? '#21CBF3' 
+      : '#2196F3',
   },
 }));
 
@@ -322,8 +303,8 @@ const ManualScreen: React.FC = () => {
             gutterBottom
             sx={{
               background: theme => theme.palette.mode === 'dark'
-                ? 'linear-gradient(45deg, #667eea 0%, #764ba2 50%, #f093fb 100%)'
-                : 'linear-gradient(45deg, #667eea 0%, #764ba2 100%)',
+                ? 'linear-gradient(45deg, #2196F3 30%, #21CBF3 90%)'
+                : 'linear-gradient(45deg, #2196F3 30%, #21CBF3 90%)',
               WebkitBackgroundClip: 'text',
               WebkitTextFillColor: 'transparent',
               fontWeight: 'bold',
@@ -397,27 +378,27 @@ const ManualScreen: React.FC = () => {
                       ? theme => theme.palette.mode === 'dark' 
                         ? 'rgba(255, 255, 255, 0.1)' 
                         : 'rgba(0, 0, 0, 0.1)'
-                      : 'linear-gradient(45deg, #667eea 0%, #764ba2 100%)',
+                      : 'linear-gradient(45deg, #2196F3 30%, #21CBF3 90%)',
                     color: !mapping || isUploading 
                       ? theme => theme.palette.mode === 'dark' ? '#666' : '#999'
                       : '#ffffff',
                     fontWeight: 'bold',
                     fontSize: '1rem',
                     textTransform: 'none',
-                    boxShadow: !mapping || isUploading 
-                      ? 'none'
-                      : '0 4px 15px rgba(102, 126, 234, 0.4)',
+                                          boxShadow: !mapping || isUploading 
+                        ? 'none'
+                        : '0 4px 15px rgba(33, 150, 243, 0.4)',
                     transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
                     '&:hover': {
                       background: !mapping || isUploading 
                         ? theme => theme.palette.mode === 'dark' 
                           ? 'rgba(255, 255, 255, 0.1)' 
                           : 'rgba(0, 0, 0, 0.1)'
-                        : 'linear-gradient(45deg, #5a6fd8 0%, #6a4190 100%)',
+                        : 'linear-gradient(45deg, #1976d2 30%, #1e88e5 90%)',
                       transform: !mapping || isUploading ? 'none' : 'translateY(-2px)',
-                      boxShadow: !mapping || isUploading 
-                        ? 'none'
-                        : '0 8px 25px rgba(102, 126, 234, 0.6)',
+                                              boxShadow: !mapping || isUploading 
+                          ? 'none'
+                          : '0 8px 25px rgba(33, 150, 243, 0.6)',
                     },
                     '&:disabled': {
                       background: theme => theme.palette.mode === 'dark' 
@@ -430,7 +411,7 @@ const ManualScreen: React.FC = () => {
                   disabled={!mapping || isUploading}
                 >
                   {isUploading ? (
-                    <CircularProgress size={24} sx={{ color: '#667eea' }} />
+                    <CircularProgress size={24} sx={{ color: '#21CBF3' }} />
                   ) : isCached ? (
                     'Open Chat'
                   ) : mapping ? (

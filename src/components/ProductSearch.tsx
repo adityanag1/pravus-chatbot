@@ -42,8 +42,8 @@ const HeroBanner = styled(Box)(({ theme }) => ({
   width: '100%',
   padding: theme.spacing(5, 2),
   background: theme.palette.mode === 'dark'
-    ? 'linear-gradient(135deg, #1E3A8A 0%, #1E40AF 100%)'
-    : 'linear-gradient(135deg, #DBEAFE 0%, #EFF6FF 100%)',
+    ? 'linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 50%, #16213e 100%)'
+    : 'linear-gradient(135deg, #e3f2fd 0%, #bbdefb 100%)',
   textAlign: 'center',
   position: 'relative',
   overflow: 'hidden',
@@ -74,12 +74,19 @@ const CategoryCard = styled(Card)(({ theme }) => ({
   transition: 'all 0.3s ease-in-out',
   border: `1px solid ${theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)'}`,
   borderRadius: '20px',
+  backdropFilter: 'blur(10px)',
+  background: theme.palette.mode === 'dark' 
+    ? 'linear-gradient(145deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.02) 100%)'
+    : 'rgba(255, 255, 255, 0.95)',
+  boxShadow: theme.palette.mode === 'dark'
+    ? '0 8px 32px rgba(0, 0, 0, 0.3)'
+    : '0 8px 32px rgba(0, 0, 0, 0.1)',
   '&:hover': {
     transform: 'translateY(-12px)',
     boxShadow: theme.palette.mode === 'dark'
-      ? '0 16px 40px rgba(0,0,0,0.4)'
-      : '0 16px 40px rgba(37, 99, 235, 0.15)',
-    borderColor: theme.palette.mode === 'dark' ? theme.palette.primary.light : theme.palette.primary.main,
+      ? '0 20px 40px rgba(33, 150, 243, 0.3)'
+      : '0 20px 40px rgba(33, 203, 243, 0.2)',
+    borderColor: theme.palette.mode === 'dark' ? '#21CBF3' : '#2196F3',
   }
 }));
 
@@ -91,7 +98,7 @@ const IconWrapper = styled(Box)(({ theme }) => ({
   '& .MuiSvgIcon-root': {
     fontSize: '2.5rem',
     transition: 'all 0.3s ease-in-out',
-    color: theme.palette.mode === 'dark' ? theme.palette.primary.light : theme.palette.primary.main,
+    color: theme.palette.mode === 'dark' ? '#21CBF3' : '#2196F3',
   }
 }));
 
@@ -145,13 +152,20 @@ const FeatureCard = styled(Card)(({ theme }) => ({
   transition: 'all 0.3s ease-in-out',
   border: `1px solid ${theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)'}`,
   borderRadius: '20px',
+  backdropFilter: 'blur(10px)',
+  background: theme.palette.mode === 'dark' 
+    ? 'linear-gradient(145deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.02) 100%)'
+    : 'rgba(255, 255, 255, 0.95)',
+  boxShadow: theme.palette.mode === 'dark'
+    ? '0 8px 32px rgba(0, 0, 0, 0.3)'
+    : '0 8px 32px rgba(0, 0, 0, 0.1)',
   '&:hover': {
     transform: 'translateY(-10px)',
     boxShadow: theme.palette.mode === 'dark'
-      ? '0 12px 35px rgba(0,0,0,0.4)'
-      : '0 12px 35px rgba(37, 99, 235, 0.15)',
+      ? '0 20px 40px rgba(33, 150, 243, 0.3)'
+      : '0 20px 40px rgba(33, 203, 243, 0.2)',
     '& .MuiSvgIcon-root': {
-      color: theme.palette.secondary.main,
+      color: theme.palette.mode === 'dark' ? '#21CBF3' : '#2196F3',
       transform: 'scale(1.15)',
     }
   }

@@ -21,40 +21,27 @@ body {
   min-height: 100vh;
 }
 
-/* Custom Scrollbar Styling */
+/* Hide all scrollbars but keep scrolling functionality */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-::-webkit-scrollbar-track {
-  background: rgba(0, 0, 0, 0.05);
-  border-radius: 10px;
-}
-
-::-webkit-scrollbar-thumb {
-  background: linear-gradient(45deg, #667eea 0%, #764ba2 100%);
-  border-radius: 10px;
-  transition: all 0.3s ease;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(45deg, #5a6fd8 0%, #6a4190 100%);
-  transform: scale(1.1);
-}
-
-::-webkit-scrollbar-corner {
+  display: none;
+  width: 0px;
   background: transparent;
 }
 
-/* Dark mode scrollbar */
+::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+
+/* Hide scrollbar for Firefox */
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+/* Dark mode background */
 @media (prefers-color-scheme: dark) {
   body {
     background: linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 50%, #16213e 100%);
-  }
-  
-  ::-webkit-scrollbar-track {
-    background: rgba(255, 255, 255, 0.05);
   }
 }
 

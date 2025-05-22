@@ -31,31 +31,13 @@ const MainContent = styled(Box)(({ theme }) => ({
   WebkitOverflowScrolling: 'touch',
   scrollBehavior: 'smooth',
   position: 'relative',
-  // Beautiful custom scrollbar
+  // Hide scrollbar completely
   '&::-webkit-scrollbar': {
-    width: '8px',
-  },
-  '&::-webkit-scrollbar-track': {
-    background: theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)',
-    borderRadius: '10px',
-  },
-  '&::-webkit-scrollbar-thumb': {
-    background: theme.palette.mode === 'dark' 
-      ? 'linear-gradient(45deg, #667eea 0%, #764ba2 100%)'
-      : 'linear-gradient(45deg, #667eea 0%, #764ba2 100%)',
-    borderRadius: '10px',
-    transition: 'all 0.3s ease',
-  },
-  '&::-webkit-scrollbar-thumb:hover': {
-    background: theme.palette.mode === 'dark' 
-      ? 'linear-gradient(45deg, #5a6fd8 0%, #6a4190 100%)'
-      : 'linear-gradient(45deg, #5a6fd8 0%, #6a4190 100%)',
+    display: 'none',
   },
   // Firefox
-  scrollbarWidth: 'thin',
-  scrollbarColor: theme.palette.mode === 'dark' 
-    ? '#667eea rgba(255, 255, 255, 0.05)'
-    : '#667eea rgba(0, 0, 0, 0.05)',
+  scrollbarWidth: 'none',
+  msOverflowStyle: 'none',
 }));
 
 const App: React.FC = () => {
