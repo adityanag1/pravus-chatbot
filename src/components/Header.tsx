@@ -19,8 +19,7 @@ import {
   Brightness7 as LightModeIcon,
   ArrowBack as ArrowBackIcon,
   Language as LanguageIcon,
-  Check as CheckIcon,
-  Menu as MenuIcon
+  Check as CheckIcon
 } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -69,8 +68,6 @@ const Logo = styled(Typography)(({ theme }) => ({
 interface HeaderProps {
   mode: 'light' | 'dark';
   toggleColorMode: () => void;
-  showMobileMenu?: boolean;
-  onMobileMenuClick?: () => void;
   onBackClick?: () => void;
   hideLanguageSelector?: boolean;
 }
@@ -85,8 +82,6 @@ const LANGUAGES = [
 const Header: React.FC<HeaderProps> = ({
   mode,
   toggleColorMode,
-  showMobileMenu,
-  onMobileMenuClick,
   onBackClick,
   hideLanguageSelector = false
 }) => {
@@ -149,15 +144,6 @@ const Header: React.FC<HeaderProps> = ({
                 <ArrowBackIcon sx={{ color: theme.palette.mode === 'dark' ? 'white' : '#2565AE' }}/>
               </IconButton>
             </Tooltip>
-          )}
-          {showMobileMenu && (
-            <IconButton
-              color="inherit"
-              onClick={onMobileMenuClick}
-              sx={{ mr: 2 }}
-            >
-              <MenuIcon sx={{ color: theme.palette.mode === 'dark' ? 'white' : '#2565AE' }} />
-            </IconButton>
           )}
           <Logo variant="h5" onClick={handleLogoClick}>
             Pravus.AI
