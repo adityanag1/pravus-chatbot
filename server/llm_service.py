@@ -333,13 +333,19 @@ Your answer (in {response_language}):"""
                         self.direct_template = self._create_direct_template()
                     
                     # Generate response using direct template
-                    result = self.direct_template.run(
-                        question=question,
-                        response_language=response_language
-                    )
+                    result = self.direct_template.invoke({
+                        "question": question,
+                        "response_language": response_language
+                    })
+                    
+                    # Extract text from result
+                    if isinstance(result, dict) and 'text' in result:
+                        response_text = result['text']
+                    else:
+                        response_text = str(result)
                     
                     # Format the response
-                    formatted_result = self._format_response(result)
+                    formatted_result = self._format_response(response_text)
                     
                     return {
                         "response": formatted_result,
@@ -447,14 +453,20 @@ Your answer (in {response_language}):"""
                 context_text += "---\n"  # Add separator between sections
             
             # Generate response using the formatted context
-            result = self.qa_template.run(
-                context=context_text,
-                question=question,
-                response_language=response_language
-            )
+            result = self.qa_template.invoke({
+                "context": context_text,
+                "question": question,
+                "response_language": response_language
+            })
+            
+            # Extract text from result
+            if isinstance(result, dict) and 'text' in result:
+                response_text = result['text']
+            else:
+                response_text = str(result)
             
             # Format the response
-            formatted_result = self._format_response(result)
+            formatted_result = self._format_response(response_text)
             
             # Extract source information
             source = {
@@ -476,4 +488,47 @@ Your answer (in {response_language}):"""
                 "response": "I encountered an error processing your request. Please try again with a simpler question.",
                 "sources": [],
                 "timestamp": None
-            } 
+            }
+    
+    def generate_direct_response(
+        self,
+        prompt: str,
+        max_tokens: Optional[int] = None,
+        temperature: Optional[float] = None
+    ) -> str:
+        """
+        Generate a direct response to a prompt without using templates.
+        
+        Args:
+            prompt: The direct prompt to send to the LLM
+            max_tokens: Optional max tokens override
+            temperature: Optional temperature override
+            
+        Returns:
+            The generated response text
+        """
+        try:
+            # Temporarily override LLM parameters if provided
+            original_max_tokens = self.llm.max_tokens
+            original_temperature = self.llm.temperature
+            
+            if max_tokens is not None:
+                self.llm.max_tokens = max_tokens
+            if temperature is not None:
+                self.llm.temperature = temperature
+            
+            # Call the LLM directly
+            response = self.llm._call(prompt)
+            
+            # Restore original parameters
+            self.llm.max_tokens = original_max_tokens
+            self.llm.temperature = original_temperature
+            
+            return response
+            
+        except Exception as e:
+            print(f"Error in direct response generation: {str(e)}")
+            # Restore original parameters in case of error
+            self.llm.max_tokens = original_max_tokens
+            self.llm.temperature = original_temperature
+            raise 

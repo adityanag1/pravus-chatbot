@@ -556,7 +556,7 @@ class DocumentProcessor:
                 np.array([query_embedding], dtype=np.float32), 
                 k=search_k
             )
-            
+        
             print(f"🔎 Global search returned {len(I[0])} results")
             
             docs_with_scores = []
@@ -704,7 +704,7 @@ class DocumentProcessor:
                 'num_chunks': data['num_chunks'],
                 'num_pages': data['num_pages']
             } for file_id, data in self.metadata.items()]
-        }
+        } 
     
     def debug_database_contents(self, query: str = None) -> Dict:
         """

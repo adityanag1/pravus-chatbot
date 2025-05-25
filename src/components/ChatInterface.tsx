@@ -29,6 +29,7 @@ import {
 // @ts-ignore
 import ReactMarkdown from 'react-markdown';
 import Header from './Header';
+import { summarizeConversation } from '../services/api';
 
 // Styled components
 const MessageContainer = styled(Box)(({ theme }) => ({
@@ -153,6 +154,7 @@ interface ChatInterfaceProps {
 
 interface FeedbackProps {
   onFeedbackSubmit: (isPositive: boolean) => void;
+  feedbackSubmitted?: boolean;
 }
 
 const FeedbackButtons = styled(Box)(({ theme }) => ({
@@ -165,32 +167,52 @@ const FeedbackButtons = styled(Box)(({ theme }) => ({
   position: 'relative',
   zIndex: 100,
   backgroundColor: 'transparent',
+  minHeight: '48px',
+  alignItems: 'center',
 }));
 
-const Feedback: React.FC<FeedbackProps> = ({ onFeedbackSubmit }) => {
+const Feedback: React.FC<FeedbackProps & { feedbackSubmitted?: boolean }> = ({ onFeedbackSubmit, feedbackSubmitted }) => {
   return (
     <FeedbackButtons>
-      <Typography variant="body2" color="text.secondary" sx={{ mr: 1 }}>
-        Did this help?
-      </Typography>
-      <Tooltip title="Yes, this helped">
-        <IconButton 
-          size="small" 
-          onClick={() => onFeedbackSubmit(true)}
-          sx={{ color: 'success.main' }}
+      {!feedbackSubmitted ? (
+        <>
+          <Typography variant="body2" color="text.secondary" sx={{ mr: 1 }}>
+            Did this help?
+          </Typography>
+          <Tooltip title="Yes, this helped">
+            <IconButton 
+              size="small" 
+              onClick={() => onFeedbackSubmit(true)}
+              sx={{ color: 'success.main' }}
+            >
+              <ThumbUpIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title="No, I need more help">
+            <IconButton 
+              size="small" 
+              onClick={() => onFeedbackSubmit(false)}
+              sx={{ color: 'error.main' }}
+            >
+              <ThumbDownIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        </>
+      ) : (
+        <Typography 
+          variant="body2" 
+          color="text.secondary" 
+          sx={{ 
+            fontStyle: 'italic',
+            opacity: 0.7,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1
+          }}
         >
-          <ThumbUpIcon fontSize="small" />
-        </IconButton>
-      </Tooltip>
-      <Tooltip title="No, I need more help">
-        <IconButton 
-          size="small" 
-          onClick={() => onFeedbackSubmit(false)}
-          sx={{ color: 'error.main' }}
-        >
-          <ThumbDownIcon fontSize="small" />
-        </IconButton>
-      </Tooltip>
+          ✓ Thank you for your feedback
+        </Typography>
+      )}
     </FeedbackButtons>
   );
 };
@@ -202,8 +224,6 @@ interface Message {
   showFeedback?: boolean;
   feedbackSubmitted?: boolean;
 }
-
-
 
 const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) => {
   const { t, i18n } = useTranslation();
@@ -247,10 +267,21 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
   const [ratingDialogOpen, setRatingDialogOpen] = useState(false);
   const [rating, setRating] = useState<number | null>(null);
   const [ticketDialogOpen, setTicketDialogOpen] = useState(false);
-  const [ticketDescription, setTicketDescription] = useState('');
   const [showTicketSuccess, setShowTicketSuccess] = useState(false);
+  
+  // Support ticket form state
+  const [ticketForm, setTicketForm] = useState({
+    email: '',
+    phone: '',
+    chatSummary: '',
+    comments: '',
+    attachments: [] as File[]
+  });
+  const [isGeneratingSummary, setIsGeneratingSummary] = useState(false);
+  const [currentFeedbackMessageId, setCurrentFeedbackMessageId] = useState<number | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
 
@@ -304,31 +335,121 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
   }, [messages]);
 
   const handleFeedbackSubmit = async (messageId: number, isPositive: boolean) => {
+    setCurrentFeedbackMessageId(messageId);
+    
     if (isPositive) {
       setRatingDialogOpen(true);
     } else {
-      setTicketDialogOpen(true);
+      // Generate intelligent summary using LLM
+      setIsGeneratingSummary(true);
+      setTicketDialogOpen(true); // Open dialog first to show loading state
+      
+      try {
+        console.log('🤖 Generating intelligent conversation summary...');
+        const summary = await summarizeConversation(messages);
+        
+        setTicketForm(prev => ({
+          ...prev,
+          chatSummary: summary
+        }));
+        
+        console.log('✅ Summary generated successfully');
+      } catch (error) {
+        console.error('❌ Failed to generate summary:', error);
+        // Fallback to basic formatting if LLM fails
+        const fallbackSummary = messages
+          .filter(msg => msg.sender === 'user' || msg.sender === 'bot')
+          .filter(msg => !msg.text.includes('👋') && !msg.text.includes('Welcome'))
+          .map(msg => `${msg.sender === 'user' ? 'User' : 'Assistant'}: ${msg.text}`)
+          .join('\n\n');
+        
+        setTicketForm(prev => ({
+          ...prev,
+          chatSummary: fallbackSummary || "No conversation to summarize."
+        }));
+      } finally {
+        setIsGeneratingSummary(false);
+      }
     }
-
-    setMessages(prev => prev.map(msg => 
-      msg.id === messageId 
-        ? { ...msg, feedbackSubmitted: true }
-        : msg
-    ));
   };
 
   const handleRatingSubmit = async () => {
+    // Mark feedback as submitted for the current message
+    if (currentFeedbackMessageId !== null) {
+      setMessages(prev => prev.map(msg => 
+        msg.id === currentFeedbackMessageId 
+          ? { ...msg, feedbackSubmitted: true }
+          : msg
+      ));
+    }
+    
     // Here you would typically send the rating to your backend
     setRatingDialogOpen(false);
     setRating(null);
+    setCurrentFeedbackMessageId(null);
+  };
+
+  const handleRatingCancel = () => {
+    setRatingDialogOpen(false);
+    setRating(null);
+    setCurrentFeedbackMessageId(null);
+    // Don't mark as submitted since user cancelled
   };
 
   const handleTicketSubmit = async () => {
+    // Mark feedback as submitted for the current message
+    if (currentFeedbackMessageId !== null) {
+      setMessages(prev => prev.map(msg => 
+        msg.id === currentFeedbackMessageId 
+          ? { ...msg, feedbackSubmitted: true }
+          : msg
+      ));
+    }
+    
     // Here you would typically send the ticket to your backend
+    console.log('Support ticket submitted:', {
+      ...ticketForm,
+      attachmentCount: ticketForm.attachments.length,
+      timestamp: new Date().toISOString()
+    });
+    
     setTicketDialogOpen(false);
     setShowTicketSuccess(true);
     setTimeout(() => setShowTicketSuccess(false), 5000);
-    setTicketDescription('');
+    setTicketForm({
+      email: '',
+      phone: '',
+      chatSummary: '',
+      comments: '',
+      attachments: []
+    });
+    setIsGeneratingSummary(false);
+    setCurrentFeedbackMessageId(null);
+  };
+
+  const handleTicketCancel = () => {
+    setTicketDialogOpen(false);
+    setTicketForm({
+      email: '',
+      phone: '',
+      chatSummary: '',
+      comments: '',
+      attachments: []
+    });
+    setIsGeneratingSummary(false);
+    setCurrentFeedbackMessageId(null);
+    // Don't mark as submitted since user cancelled
+  };
+
+  const handleFileAttachment = () => {
+    fileInputRef.current?.click();
+  };
+
+  const removeAttachment = (index: number) => {
+    setTicketForm(prev => ({
+      ...prev,
+      attachments: prev.attachments.filter((_, i) => i !== index)
+    }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -466,8 +587,11 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
                     <Avatar>P</Avatar>
                     <Box sx={{ width: '100%' }}>
                       <FormattedMessage text={message.text} />
-                      {message.showFeedback && !message.feedbackSubmitted && (
-                        <Feedback onFeedbackSubmit={(isPositive) => handleFeedbackSubmit(message.id, isPositive)} />
+                      {message.showFeedback && (
+                        <Feedback 
+                          onFeedbackSubmit={(isPositive) => handleFeedbackSubmit(message.id, isPositive)} 
+                          feedbackSubmitted={message.feedbackSubmitted}
+                        />
                       )}
                     </Box>
                   </MessageContent>
@@ -569,7 +693,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
         </Box>
 
         {/* Rating Dialog */}
-        <Dialog open={ratingDialogOpen} onClose={() => setRatingDialogOpen(false)}>
+        <Dialog open={ratingDialogOpen} onClose={handleRatingCancel}>
           <DialogTitle>Rate Your Experience</DialogTitle>
           <DialogContent>
             <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', py: 2 }}>
@@ -581,7 +705,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
             </Box>
           </DialogContent>
           <DialogActions>
-            <Button onClick={() => setRatingDialogOpen(false)}>Cancel</Button>
+            <Button onClick={handleRatingCancel}>Cancel</Button>
             <Button onClick={handleRatingSubmit} variant="contained" disabled={!rating}>
               Submit
             </Button>
@@ -589,30 +713,224 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
         </Dialog>
 
         {/* Ticket Dialog */}
-        <Dialog open={ticketDialogOpen} onClose={() => setTicketDialogOpen(false)}>
-          <DialogTitle>Create Support Ticket</DialogTitle>
-          <DialogContent>
-            <TextField
-              autoFocus
-              margin="dense"
-              label="Describe your issue"
-              type="text"
-              fullWidth
-              multiline
-              rows={4}
-              value={ticketDescription}
-              onChange={(e) => setTicketDescription(e.target.value)}
-            />
+        <Dialog 
+          open={ticketDialogOpen} 
+          onClose={handleTicketCancel}
+          maxWidth="md"
+          fullWidth
+          PaperProps={{
+            sx: {
+              borderRadius: 3,
+              maxHeight: '90vh'
+            }
+          }}
+        >
+          <DialogTitle sx={{ 
+            borderBottom: 1, 
+            borderColor: 'divider',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 1
+          }}>
+            <Box sx={{ 
+              width: 40, 
+              height: 40, 
+              borderRadius: 2, 
+              backgroundColor: 'error.main',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: 'white'
+            }}>
+              📋
+            </Box>
+            Create Support Ticket
+          </DialogTitle>
+          <DialogContent sx={{ pt: 3 }}>
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              {/* Contact Information */}
+              <Typography variant="h6" color="primary" sx={{ mb: 1 }}>
+                Contact Information
+              </Typography>
+              
+              <Box sx={{ display: 'flex', gap: 2, flexDirection: { xs: 'column', sm: 'row' } }}>
+                <TextField
+                  required
+                  label="Email Address"
+                  type="email"
+                  fullWidth
+                  value={ticketForm.email}
+                  onChange={(e) => setTicketForm({ ...ticketForm, email: e.target.value })}
+                  placeholder="your.email@example.com"
+                  helperText="We'll use this to contact you about your ticket"
+                />
+                <TextField
+                  required
+                  label="Phone Number"
+                  type="tel"
+                  fullWidth
+                  value={ticketForm.phone}
+                  onChange={(e) => setTicketForm({ ...ticketForm, phone: e.target.value })}
+                  placeholder="+1 (555) 123-4567"
+                  helperText="For urgent issues, we may call you"
+                />
+              </Box>
+
+              {/* Chat Summary */}
+              <Typography variant="h6" color="primary" sx={{ mb: 1, mt: 2 }}>
+                🤖 AI-Generated Conversation Summary
+              </Typography>
+              <TextField
+                required
+                label={isGeneratingSummary ? "Generating intelligent summary..." : "Conversation Summary"}
+                multiline
+                rows={6}
+                fullWidth
+                value={isGeneratingSummary ? "🤖 Analyzing conversation and generating intelligent summary..." : ticketForm.chatSummary}
+                onChange={(e) => setTicketForm({ ...ticketForm, chatSummary: e.target.value })}
+                placeholder="AI will automatically generate a professional summary of your conversation..."
+                helperText={isGeneratingSummary ? "Please wait while AI analyzes your conversation..." : "AI-generated summary focusing on your main issue and key details. You can edit this if needed."}
+                disabled={isGeneratingSummary}
+                sx={{
+                  '& .MuiInputBase-input': {
+                    fontSize: '0.875rem',
+                    fontFamily: isGeneratingSummary ? 'inherit' : 'monospace'
+                  }
+                }}
+                InputProps={{
+                  startAdornment: isGeneratingSummary ? (
+                    <Box sx={{ display: 'flex', alignItems: 'center', mr: 1 }}>
+                      <CircularProgress size={16} />
+                    </Box>
+                  ) : null
+                }}
+              />
+
+              {/* Additional Comments */}
+              <Typography variant="h6" color="primary" sx={{ mb: 1, mt: 2 }}>
+                Additional Information
+              </Typography>
+              <TextField
+                required
+                label="Comments & Additional Details"
+                multiline
+                rows={4}
+                fullWidth
+                value={ticketForm.comments}
+                onChange={(e) => setTicketForm({ ...ticketForm, comments: e.target.value })}
+                placeholder="Please describe your issue in detail, what you expected to happen, and any steps you've already tried..."
+                helperText="The more details you provide, the better we can help you"
+              />
+
+              {/* File Attachments */}
+              <Typography variant="h6" color="primary" sx={{ mb: 1, mt: 2 }}>
+                Attachments (Optional)
+              </Typography>
+              
+              <Box sx={{ 
+                border: 2, 
+                borderColor: 'divider', 
+                borderStyle: 'dashed',
+                borderRadius: 2,
+                p: 3,
+                textAlign: 'center',
+                backgroundColor: 'background.paper'
+              }}>
+                <Button
+                  variant="outlined"
+                  onClick={handleFileAttachment}
+                  startIcon={<Box>📎</Box>}
+                  sx={{ mb: 1 }}
+                >
+                  Attach Files
+                </Button>
+                <Typography variant="body2" color="text.secondary">
+                  Upload screenshots, documents, or any relevant files
+                </Typography>
+                <Typography variant="caption" color="text.secondary" display="block">
+                  Supported formats: Images, PDFs, Documents (Max 10MB each)
+                </Typography>
+              </Box>
+
+              {/* Display attached files */}
+              {ticketForm.attachments.length > 0 && (
+                <Box sx={{ mt: 1 }}>
+                  <Typography variant="subtitle2" sx={{ mb: 1 }}>
+                    Attached Files ({ticketForm.attachments.length}):
+                  </Typography>
+                  {ticketForm.attachments.map((file, index) => (
+                    <Box 
+                      key={index}
+                      sx={{ 
+                        display: 'flex', 
+                        alignItems: 'center', 
+                        justifyContent: 'space-between',
+                        p: 1,
+                        border: 1,
+                        borderColor: 'divider',
+                        borderRadius: 1,
+                        mb: 1,
+                        backgroundColor: 'background.default'
+                      }}
+                    >
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <Box>📄</Box>
+                        <Box>
+                          <Typography variant="body2" noWrap>
+                            {file.name}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            {(file.size / 1024 / 1024).toFixed(2)} MB
+                          </Typography>
+                        </Box>
+                      </Box>
+                      <IconButton 
+                        size="small" 
+                        onClick={() => removeAttachment(index)}
+                        color="error"
+                      >
+                        ❌
+                      </IconButton>
+                    </Box>
+                  ))}
+                </Box>
+              )}
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept=".jpg,.jpeg,.png,.gif,.pdf,.doc,.docx,.txt"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  if (e.target.files) {
+                    const files = Array.from(e.target.files);
+                    setTicketForm(prev => ({ 
+                      ...prev, 
+                      attachments: [...prev.attachments, ...files] 
+                    }));
+                  }
+                }}
+              />
+            </Box>
           </DialogContent>
-          <DialogActions>
-            <Button onClick={() => setTicketDialogOpen(false)}>Cancel</Button>
-            <Button onClick={handleTicketSubmit} variant="contained" disabled={!ticketDescription.trim()}>
+          <DialogActions sx={{ p: 3, borderTop: 1, borderColor: 'divider' }}>
+            <Button 
+              onClick={handleTicketCancel}
+              variant="outlined"
+            >
+              Cancel
+            </Button>
+            <Button 
+              onClick={handleTicketSubmit} 
+              variant="contained" 
+              disabled={!ticketForm.email.trim() || !ticketForm.phone.trim() || !ticketForm.chatSummary.trim() || !ticketForm.comments.trim()}
+              sx={{ minWidth: 120 }}
+            >
               Submit Ticket
             </Button>
           </DialogActions>
         </Dialog>
-
-
 
         {/* Success Alert */}
         {showTicketSuccess && (

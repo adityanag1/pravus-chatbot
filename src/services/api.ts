@@ -185,4 +185,38 @@ export const getModels = async (brand?: string): Promise<string[]> => {
 export const getSupportedLanguages = async (): Promise<string[]> => {
   const response = await axios.get(`${API_BASE_URL}/languages`);
   return response.data.supported_languages;
+};
+
+/**
+ * Summarize a conversation using LLM for support ticket creation
+ */
+export const summarizeConversation = async (messages: Array<{text: string, sender: 'user' | 'bot'}>): Promise<string> => {
+  try {
+    // Filter out welcome messages and format conversation
+    const conversationMessages = messages.filter(msg => 
+      !msg.text.includes('👋') && // Filter out welcome messages
+      !msg.text.includes('Welcome') &&
+      msg.text.trim().length > 0
+    );
+
+    if (conversationMessages.length === 0) {
+      return "No conversation to summarize.";
+    }
+
+    const response = await axios.post(`${API_BASE_URL}/summarize`, {
+      messages: conversationMessages,
+      context: "support_ticket"
+    });
+    
+    return response.data.summary || "Unable to generate summary.";
+  } catch (error) {
+    console.error('Failed to summarize conversation:', error);
+    // Fallback to basic formatting if LLM summarization fails
+    const fallbackSummary = messages
+      .filter(msg => !msg.text.includes('👋') && !msg.text.includes('Welcome'))
+      .map(msg => `${msg.sender === 'user' ? 'User' : 'Assistant'}: ${msg.text}`)
+      .join('\n\n');
+    
+    return fallbackSummary || "No conversation to summarize.";
+  }
 }; 

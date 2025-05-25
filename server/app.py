@@ -760,10 +760,11 @@ def debug_search():
 @app.route('/api/debug/database', methods=['GET'])
 def debug_database():
     """
-    Debug endpoint to inspect database contents
+    Debug endpoint to inspect database contents and search behavior
     """
     try:
-        debug_info = doc_processor.debug_database_contents()
+        query = request.args.get('query')
+        debug_info = doc_processor.debug_database_contents(query)
         
         return jsonify({
             'success': True,
@@ -771,10 +772,97 @@ def debug_database():
         })
         
     except Exception as e:
-        print(f"Error in debug_database: {str(e)}")
+        print(f"Error in debug database: {str(e)}")
         return jsonify({
             'success': False,
             'error': str(e)
+        }), 500
+
+@app.route('/api/summarize', methods=['POST'])
+def summarize_conversation():
+    """
+    Summarize a conversation using LLM for support ticket creation
+    """
+    try:
+        data = request.json
+        
+        if not data or 'messages' not in data:
+            return jsonify({'error': 'No messages provided'}), 400
+        
+        messages = data['messages']
+        context = data.get('context', 'general')
+        
+        if not messages or len(messages) == 0:
+            return jsonify({'summary': 'No conversation to summarize.'}), 200
+        
+        # Format messages for summarization
+        conversation_text = ""
+        for msg in messages:
+            role = "User" if msg.get('sender') == 'user' else "Assistant"
+            text = msg.get('text', '').strip()
+            if text:
+                conversation_text += f"{role}: {text}\n\n"
+        
+        if not conversation_text.strip():
+            return jsonify({'summary': 'No meaningful conversation to summarize.'}), 200
+        
+        # Create summarization prompt
+        if context == 'support_ticket':
+            prompt = f"""Please create a concise, professional summary of this customer support conversation for a support ticket. Focus on:
+1. The customer's main issue or question
+2. What they were trying to accomplish
+3. Any specific problems or errors mentioned
+4. Key details that would help a support agent understand the situation
+
+Conversation:
+{conversation_text}
+
+Summary:"""
+        else:
+            prompt = f"""Please create a concise summary of this conversation:
+
+{conversation_text}
+
+Summary:"""
+        
+        # Generate summary using LLM
+        print(f"🤖 Generating conversation summary using {DEFAULT_LLM_MODEL}")
+        
+        try:
+            summary = llm_service.generate_direct_response(
+                prompt=prompt,
+                max_tokens=300,  # Limit summary length
+                temperature=0.3  # Lower temperature for more focused summaries
+            )
+            
+            # Clean up the summary
+            summary = summary.strip()
+            if summary.startswith("Summary:"):
+                summary = summary[8:].strip()
+            
+            print(f"✅ Summary generated successfully ({len(summary)} characters)")
+            
+            return jsonify({
+                'summary': summary,
+                'timestamp': time.time()
+            })
+            
+        except Exception as llm_error:
+            print(f"❌ LLM summarization failed: {str(llm_error)}")
+            # Fallback to basic formatting
+            fallback_summary = f"Conversation Summary:\n\n{conversation_text}"
+            return jsonify({
+                'summary': fallback_summary,
+                'timestamp': time.time(),
+                'note': 'Generated using fallback method due to LLM unavailability'
+            })
+        
+    except Exception as e:
+        print(f"Error in summarize conversation: {str(e)}")
+        traceback.print_exc()
+        return jsonify({
+            'error': 'Failed to summarize conversation',
+            'details': str(e)
         }), 500
 
 if __name__ == '__main__':
