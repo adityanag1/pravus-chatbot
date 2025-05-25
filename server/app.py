@@ -176,6 +176,9 @@ def chat():
                 })
         
         # Search for relevant context
+        print(f"\n🔍 CHAT SEARCH: '{user_message}'")
+        print(f"🎯 Filters: Brand={brand}, Model={model}")
+        
         context_docs = doc_processor.similarity_search(
             query=user_message,
             brand=brand,
@@ -184,13 +187,17 @@ def chat():
             include_deleted=False  # Never include deleted documents
         )
         
+        print(f"📋 Search returned {len(context_docs)} context documents")
+        
         # If no relevant context found
         if not context_docs:
+            print("⚠️ No context documents found - providing fallback response")
+            
             if brand or model:
                 return jsonify({
                     'response': (
                         f"I couldn't find relevant information about that in the "
-                        f"{brand or ''} {model or ''} manual. Could you rephrase your question?"
+                        f"{brand or ''} {model or ''} manual. Could you rephrase your question or try a different search term?"
                     ),
                     'sources': [],
                     'timestamp': time.time()
@@ -204,11 +211,13 @@ def chat():
                     'response': (
                         "I couldn't find relevant information about that. "
                         f"I have these manuals available:\n\n{manuals_list}\n\n"
-                        "Please specify which manual you'd like to learn about."
+                        "Please specify which manual you'd like to learn about or try rephrasing your question."
                     ),
                     'sources': [],
                     'timestamp': time.time()
                 })
+        
+        print(f"✅ Found context from {len(set(doc.metadata.get('file_id') for doc in context_docs))} manual(s)")
         
         # Organize context by manual
         manual_contexts = {}
@@ -237,12 +246,15 @@ def chat():
             
             context_text += "\n---\n"  # Add separator between manuals
         
+        print(f"📝 Generated context text length: {len(context_text)} characters")
+        
         # Generate a response using the LLM
         response_data = llm_service.generate_response(
             question=user_message,
             context_docs=context_docs,
             brand=brand,
             model=model,
+            response_language=response_language,
             use_fallback=False  # Never use fallback if we have documents
         )
         
@@ -680,6 +692,90 @@ def verify_database():
         'is_consistent': consistent,
         'stats': stats
     })
+
+@app.route('/api/debug/search', methods=['POST'])
+def debug_search():
+    """
+    Debug endpoint to test search functionality and inspect database contents
+    """
+    try:
+        data = request.json
+        query = data.get('query', '')
+        brand = data.get('brand')
+        model = data.get('model')
+        
+        print(f"\n🔍 DEBUG SEARCH REQUEST")
+        print(f"Query: '{query}'")
+        print(f"Brand: {brand}")
+        print(f"Model: {model}")
+        
+        # Get database debug info
+        debug_info = doc_processor.debug_database_contents(query)
+        
+        # Perform search with debug output
+        search_results = doc_processor.similarity_search(
+            query=query,
+            brand=brand,
+            model=model,
+            k=4
+        )
+        
+        # Format results for response
+        formatted_results = []
+        for i, doc in enumerate(search_results):
+            formatted_results.append({
+                'rank': i + 1,
+                'brand': doc.metadata.get('brand'),
+                'model': doc.metadata.get('model'),
+                'page': doc.metadata.get('page'),
+                'chunk': doc.metadata.get('chunk'),
+                'content_preview': doc.page_content[:300] + "..." if len(doc.page_content) > 300 else doc.page_content,
+                'metadata': {
+                    'filename': doc.metadata.get('filename'),
+                    'language': doc.metadata.get('language'),
+                    'timestamp': doc.metadata.get('timestamp')
+                }
+            })
+        
+        return jsonify({
+            'success': True,
+            'query': query,
+            'filters': {'brand': brand, 'model': model},
+            'database_info': debug_info,
+            'search_results': {
+                'count': len(search_results),
+                'results': formatted_results
+            }
+        })
+        
+    except Exception as e:
+        print(f"Error in debug_search: {str(e)}")
+        print(traceback.format_exc())
+        return jsonify({
+            'success': False,
+            'error': str(e),
+            'traceback': traceback.format_exc()
+        }), 500
+
+@app.route('/api/debug/database', methods=['GET'])
+def debug_database():
+    """
+    Debug endpoint to inspect database contents
+    """
+    try:
+        debug_info = doc_processor.debug_database_contents()
+        
+        return jsonify({
+            'success': True,
+            'debug_info': debug_info
+        })
+        
+    except Exception as e:
+        print(f"Error in debug_database: {str(e)}")
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
 
 if __name__ == '__main__':
     app.run(debug=True, host='0.0.0.0', port=5000) 

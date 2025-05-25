@@ -2,153 +2,105 @@ import os
 import shutil
 import hashlib
 import json
-import pickle
 from typing import Dict, List, Optional, Union
 from datetime import datetime
-import langdetect  # Add language detection
+import langdetect
+import time
 
 import numpy as np
 from langchain.text_splitter import RecursiveCharacterTextSplitter
 from langchain.document_loaders import PyPDFLoader, TextLoader
 from langchain.schema import Document
-from sklearn.feature_extraction.text import TfidfVectorizer
 import faiss
+import openai
 
 from config import (
     UPLOAD_FOLDER,
     VECTOR_DB_PATH,
     DEFAULT_CHUNK_SIZE,
-    DEFAULT_CHUNK_OVERLAP
+    DEFAULT_CHUNK_OVERLAP,
+    OPENAI_API_KEY,
+    OPENAI_EMBEDDING_MODEL,
+    OPENAI_EMBEDDING_DIMENSIONS
 )
 
-class SimpleEmbeddings:
-    """A simple embedding class using TF-IDF from scikit-learn with enhanced preprocessing."""
+class OpenAIEmbeddings:
+    """OpenAI embeddings class with cost optimization and error handling."""
     
     def __init__(self):
-        self.vectorizer = TfidfVectorizer(
-            max_features=768,  # Match FAISS dimension
-            stop_words='english',
-            strip_accents='unicode',
-            norm='l2',
-            sublinear_tf=True,  # Apply sublinear scaling to term frequencies
-            lowercase=True
-        )
-        self.fitted = False
-        self.documents = []
+        if not OPENAI_API_KEY:
+            raise ValueError("OPENAI_API_KEY is required. Please set your OpenAI API key in the environment variables.")
+        
+        openai.api_key = OPENAI_API_KEY
+        self.model = OPENAI_EMBEDDING_MODEL
+        self.dimensions = OPENAI_EMBEDDING_DIMENSIONS
+        print(f"Initialized OpenAI embeddings with model: {self.model} ({self.dimensions} dimensions)")
     
-    def preprocess_text(self, text):
-        """Apply text preprocessing."""
+    def _make_embedding_request(self, texts: List[str], retry_count: int = 3):
+        """Make embedding request with retry logic and rate limiting."""
+        for attempt in range(retry_count):
+            try:
+                response = openai.Embedding.create(
+                    input=texts,
+                    model=self.model
+                )
+                return response
+            except openai.error.RateLimitError as e:
+                if attempt < retry_count - 1:
+                    wait_time = (2 ** attempt)  # Exponential backoff
+                    print(f"Rate limit hit, waiting {wait_time} seconds...")
+                    time.sleep(wait_time)
+                else:
+                    raise e
+            except Exception as e:
+                if attempt < retry_count - 1:
+                    print(f"OpenAI API error (attempt {attempt + 1}): {str(e)}")
+                    time.sleep(1)
+                else:
+                    raise e
+    
+    def embed_documents(self, texts: List[str]) -> np.ndarray:
+        """Convert documents to OpenAI embeddings with batch processing."""
+        if not texts:
+            return np.zeros((1, self.dimensions), dtype=np.float32)
+        
+        # Process in batches to avoid rate limits and token limits
+        batch_size = 100  # Adjust based on your rate limits
+        all_embeddings = []
+        
+        for i in range(0, len(texts), batch_size):
+            batch = texts[i:i + batch_size]
+            print(f"Processing embedding batch {i//batch_size + 1}/{(len(texts) + batch_size - 1)//batch_size}")
+            
+            try:
+                response = self._make_embedding_request(batch)
+                batch_embeddings = [item['embedding'] for item in response['data']]
+                all_embeddings.extend(batch_embeddings)
+            except Exception as e:
+                print(f"Error processing batch {i//batch_size + 1}: {str(e)}")
+                # Add zero vectors for failed batch
+                batch_embeddings = [np.zeros(self.dimensions).tolist() for _ in batch]
+                all_embeddings.extend(batch_embeddings)
+        
+        embeddings_array = np.array(all_embeddings, dtype=np.float32)
+        print(f"Generated {len(embeddings_array)} embeddings with shape {embeddings_array.shape}")
+        return embeddings_array
+    
+    def embed_query(self, text: str) -> np.ndarray:
+        """Convert query to OpenAI embedding."""
         if not text:
-            return ""
-        
-        # Remove excessive whitespace
-        text = ' '.join(text.split())
-        
-        # Basic cleaning
-        text = text.replace('\n', ' ')
-        text = text.replace('\t', ' ')
-        
-        return text
-    
-    def fit(self, texts):
-        """Fit the vectorizer on texts with preprocessing."""
-        # Ensure we have texts to fit on
-        if not texts or len(texts) == 0:
-            # Create a fallback text if none exists
-            texts = ["dummy document for initialization"]
-        
-        # Preprocess all texts
-        processed_texts = [self.preprocess_text(text) for text in texts]
+            return np.zeros(self.dimensions, dtype=np.float32)
         
         try:
-            self.vectorizer.fit(processed_texts)
-            self.fitted = True
-            print(f"Successfully fitted vectorizer on {len(texts)} texts")
-        except Exception as e:
-            print(f"Error fitting vectorizer: {str(e)}")
-            raise
-    
-    def embed_documents(self, texts):
-        """Convert documents to vector embeddings with enhanced preprocessing."""
-        if not texts or len(texts) == 0:
-            print("Warning: No texts to embed")
-            # Return a zero vector
-            return np.zeros((1, 768), dtype=np.float32)
-            
-        if not self.fitted:
-            print("Fitting vectorizer on input texts")
-            self.fit(texts)
-        
-        # Store documents for future embedding
-        self.documents.extend(texts)
-        
-        try:
-            # Preprocess all texts
-            processed_texts = [self.preprocess_text(text) for text in texts]
-            
-            # Get TF-IDF vectors and convert to dense numpy array
-            vectors = self.vectorizer.transform(processed_texts).toarray()
-            
-            # Safety check for empty vectors
-            if vectors.shape[1] < 768:
-                print(f"Warning: Vectors have incorrect shape {vectors.shape}, padding to 768")
-                padded = np.zeros((vectors.shape[0], 768), dtype=np.float32)
-                padded[:, :vectors.shape[1]] = vectors
-                vectors = padded
-                
-            # Enhanced normalization with epsilon to avoid division by zero
-            epsilon = 1e-6
-            norms = np.linalg.norm(vectors, axis=1, keepdims=True)
-            norms[norms < epsilon] = epsilon  # Avoid division by zero more robustly
-            normalized_vectors = vectors / norms
-            
-            return normalized_vectors
-        except Exception as e:
-            print(f"Error creating embeddings: {str(e)}")
-            raise
-    
-    def embed_query(self, text):
-        """Convert query to vector embedding with enhanced preprocessing."""
-        if not text:
-            print("Warning: Empty query text")
-            return np.zeros(768, dtype=np.float32)
-            
-        if not self.fitted:
-            # If not fitted yet, fit on the query (not ideal but needed as fallback)
-            if not self.documents:
-                print("Warning: No documents found for embedding, using query as training")
-                self.fit([text])
-            else:
-                print(f"Fitting vectorizer on {len(self.documents)} stored documents")
-                self.fit(self.documents)
-        
-        try:
-            # Preprocess query text
-            processed_text = self.preprocess_text(text)
-            
-            # Get TF-IDF vector for query and convert to dense numpy array
-            vector = self.vectorizer.transform([processed_text]).toarray()[0]
-            
-            # Safety check for vector size
-            if len(vector) < 768:
-                print(f"Warning: Vector has incorrect length {len(vector)}, padding to 768")
-                padded = np.zeros(768, dtype=np.float32)
-                padded[:len(vector)] = vector
-                vector = padded
-                
-            # Enhanced normalization with epsilon
-            epsilon = 1e-6
-            norm = np.linalg.norm(vector)
-            if norm < epsilon:
-                return vector  # Return zero vector if norm is too small
-            return vector / norm
+            response = self._make_embedding_request([text])
+            embedding = response['data'][0]['embedding']
+            return np.array(embedding, dtype=np.float32)
         except Exception as e:
             print(f"Error embedding query: {str(e)}")
-            # Fall back to a zero vector
-            return np.zeros(768, dtype=np.float32)
+            return np.zeros(self.dimensions, dtype=np.float32)
 
 class DocumentProcessor:
-    """Handles PDF processing, chunking, and embedding."""
+    """Handles PDF processing, chunking, and embedding using OpenAI embeddings."""
     
     def __init__(self):
         self.upload_dir = UPLOAD_FOLDER
@@ -158,82 +110,44 @@ class DocumentProcessor:
         os.makedirs(self.upload_dir, exist_ok=True)
         os.makedirs(self.vector_db_dir, exist_ok=True)
         
-        print("Initializing DocumentProcessor...")
+        print("Initializing DocumentProcessor with OpenAI embeddings...")
         
-        # Initialize embedding model with simple TF-IDF embeddings
-        self.embeddings = SimpleEmbeddings()
+        # Initialize OpenAI embeddings
+        try:
+            self.embeddings = OpenAIEmbeddings()
+            self.embedding_dimensions = OPENAI_EMBEDDING_DIMENSIONS
+        except ValueError as e:
+            print(f"Error: {str(e)}")
+            print("Please set your OPENAI_API_KEY environment variable to use Pravus.AI")
+            raise
         
-        # Initialize language-specific indices
-        self.language_indices = {
-            'en': faiss.IndexFlatL2(768),
-            'es': faiss.IndexFlatL2(768),
-            'pl': faiss.IndexFlatL2(768),  # Add Polish support
-            'hi': faiss.IndexFlatL2(768)   # Add Hindi support
-        }
+        # Initialize single multilingual FAISS index (OpenAI handles all languages well)
+        self.index = faiss.IndexFlatL2(self.embedding_dimensions)
         
-        # Load indices for each language
-        for lang in self.language_indices.keys():
-            index_path = os.path.join(self.vector_db_dir, f"manual_index_{lang}.faiss")
-            if os.path.exists(index_path):
-                self.language_indices[lang] = faiss.read_index(index_path)
-        
-        print(f"Initialized indices for languages: {list(self.language_indices.keys())}")
+        # Load existing index if available
+        index_path = os.path.join(self.vector_db_dir, "manual_index.faiss")
+        if os.path.exists(index_path):
+            try:
+                loaded_index = faiss.read_index(index_path)
+                if loaded_index.d == self.embedding_dimensions:
+                    self.index = loaded_index
+                    print(f"Loaded existing index with {loaded_index.ntotal} vectors")
+                else:
+                    print(f"Dimension mismatch in saved index. Expected {self.embedding_dimensions}, got {loaded_index.d}. Creating new index.")
+            except Exception as e:
+                print(f"Error loading index: {str(e)}. Creating new index.")
         
         # Load documents and metadata
         print("Loading documents and metadata...")
         self.documents = self._load_documents() or []
         self.metadata = self._load_metadata() or {}
         
-        # Only fit embeddings if we have actual documents
-        if self.documents:
-            print(f"Fitting embeddings on {len(self.documents)} existing documents")
-            texts = [doc.page_content for doc in self.documents]
-            try:
-                self.embeddings.fit(texts)
-                self._save_embeddings()
-            except Exception as e:
-                print(f"Warning: Failed to fit embeddings on existing documents: {str(e)}")
-                self.embeddings = SimpleEmbeddings()
-        
-        print(f"DocumentProcessor initialization complete with {len(self.documents)} documents.")
+        print(f"DocumentProcessor initialization complete with {len(self.documents)} documents using OpenAI embeddings.")
     
-    def _load_index(self):
-        """Load FAISS index if it exists, otherwise create a new one."""
+    def _save_index(self):
+        """Save FAISS index to disk."""
         index_path = os.path.join(self.vector_db_dir, "manual_index.faiss")
-        
-        if os.path.exists(index_path):
-            return faiss.read_index(index_path)
-        
-        # Create a new empty index with 768 dimensions
-        dimension = 768
-        index = faiss.IndexFlatL2(dimension)
-        return index
-    
-    def _save_embeddings(self):
-        """Save the fitted vectorizer to disk."""
-        try:
-            model_path = os.path.join(self.vector_db_dir, "vectorizer.pkl")
-            with open(model_path, 'wb') as f:
-                pickle.dump(self.embeddings.vectorizer, f)
-            print(f"Successfully saved vectorizer to {model_path}")
-        except Exception as e:
-            print(f"Error saving vectorizer: {str(e)}")
-            # Don't raise the exception as this is not critical
-    
-    def _load_embeddings(self):
-        """Load the fitted vectorizer from disk if it exists."""
-        model_path = os.path.join(self.vector_db_dir, "vectorizer.pkl")
-        try:
-            if os.path.exists(model_path):
-                with open(model_path, 'rb') as f:
-                    self.embeddings.vectorizer = pickle.load(f)
-                self.embeddings.fitted = True
-                print(f"Successfully loaded vectorizer from {model_path}")
-            else:
-                print("No saved vectorizer found, will create a new one")
-        except Exception as e:
-            print(f"Error loading vectorizer: {str(e)}")
-            # Don't raise the exception, just continue with a new vectorizer
+        faiss.write_index(self.index, index_path)
     
     def _load_documents(self) -> List[Document]:
         """Load document chunks if they exist."""
@@ -263,12 +177,6 @@ class DocumentProcessor:
         
         return {}
     
-    def _save_index(self):
-        """Save all language-specific indices to disk."""
-        for lang, index in self.language_indices.items():
-            index_path = os.path.join(self.vector_db_dir, f"manual_index_{lang}.faiss")
-            faiss.write_index(index, index_path)
-    
     def _save_documents(self):
         """Save document chunks to disk."""
         doc_path = os.path.join(self.vector_db_dir, "documents.json")
@@ -292,9 +200,8 @@ class DocumentProcessor:
             json.dump(self.metadata, f, ensure_ascii=False, indent=2)
     
     def _save_state(self):
-        """Save all state to disk: embeddings, indices, documents, and metadata."""
+        """Save all state to disk: index, documents, and metadata."""
         print("Saving all state to disk...")
-        self._save_embeddings()
         self._save_index()
         self._save_documents()
         self._save_metadata()
@@ -320,14 +227,8 @@ class DocumentProcessor:
             if not pages:
                 raise ValueError("No content found in PDF")
             
-            # Get first page text for language detection
-            first_page_text = pages[0].page_content if pages else ""
-            
             # Detect document language if not provided
             doc_language = metadata.get('language', 'en')
-            if doc_language not in self.language_indices:
-                print(f"Unsupported language: {doc_language}, defaulting to English")
-                doc_language = 'en'
             
             # Enhanced text splitting with better chunking strategy
             text_splitter = RecursiveCharacterTextSplitter(
@@ -366,10 +267,10 @@ class DocumentProcessor:
                         'chunk': j + 1,
                         'total_chunks_in_page': len(chunks),
                         'filename': os.path.basename(file_path),
-                        'brand': metadata.get('brand', 'Unknown'),  # Use provided brand
-                        'model': metadata.get('model', 'Unknown'),  # Use provided model
-                        'product_type': metadata.get('product_type', 'Unknown'),  # Add product type
-                        'year': metadata.get('year', str(datetime.now().year)),  # Add year
+                        'brand': metadata.get('brand', 'Unknown'),
+                        'model': metadata.get('model', 'Unknown'),
+                        'product_type': metadata.get('product_type', 'Unknown'),
+                        'year': metadata.get('year', str(datetime.now().year)),
                         'language': doc_language,
                         'timestamp': datetime.now().isoformat(),
                         'is_start_of_page': j == 0,
@@ -388,8 +289,8 @@ class DocumentProcessor:
             texts = [chunk.page_content for chunk in all_chunks]
             embeddings = self.embeddings.embed_documents(texts)
             
-            # Add to language-specific FAISS index
-            self.language_indices[doc_language].add(np.array(embeddings).astype('float32'))
+            # Add to FAISS index
+            self.index.add(np.array(embeddings).astype('float32'))
             
             # Update documents and metadata
             start_idx = len(self.documents)
@@ -398,10 +299,10 @@ class DocumentProcessor:
             # Store metadata
             self.metadata[file_id] = {
                 'filename': os.path.basename(file_path),
-                'brand': metadata.get('brand', 'Unknown'),  # Use provided brand
-                'model': metadata.get('model', 'Unknown'),  # Use provided model
-                'product_type': metadata.get('product_type', 'Unknown'),  # Add product type
-                'year': metadata.get('year', str(datetime.now().year)),  # Add year
+                'brand': metadata.get('brand', 'Unknown'),
+                'model': metadata.get('model', 'Unknown'),
+                'product_type': metadata.get('product_type', 'Unknown'),
+                'year': metadata.get('year', str(datetime.now().year)),
                 'timestamp': datetime.now().isoformat(),
                 'num_pages': len(pages),
                 'num_chunks': len(all_chunks),
@@ -452,20 +353,16 @@ class DocumentProcessor:
             # Remove from metadata
             del self.metadata[file_id]
             
-            # Rebuild language-specific indices
-            for lang in self.language_indices:
-                print(f"Rebuilding language-specific index for {lang}")
-                self.language_indices[lang] = faiss.IndexFlatL2(768)  # Create new empty index
+            # Rebuild the index with remaining documents
+            print("Rebuilding index after document deletion...")
+            self.index = faiss.IndexFlatL2(self.embedding_dimensions)
             
             if self.documents:  # Only rebuild if we have documents
                 # Get embeddings for all remaining documents
                 texts = [doc.page_content for doc in self.documents]
                 try:
-                    # Refit the vectorizer on remaining documents
-                    self.embeddings = SimpleEmbeddings()
-                    for lang in self.language_indices:
-                        embeddings = self.embeddings.embed_documents(texts)
-                        self.language_indices[lang].add(np.array(embeddings).astype('float32'))
+                    embeddings = self.embeddings.embed_documents(texts)
+                    self.index.add(np.array(embeddings).astype('float32'))
                 except Exception as e:
                     print(f"Error rebuilding embeddings: {str(e)}")
                     raise
@@ -473,7 +370,7 @@ class DocumentProcessor:
             # Save updated state
             self._save_state()
             
-            print(f"Successfully deleted document {file_id} and rebuilt indices")
+            print(f"Successfully deleted document {file_id} and rebuilt index")
             return True
             
         except Exception as e:
@@ -481,7 +378,7 @@ class DocumentProcessor:
             return False
     
     def get_all_manuals(self) -> List[Dict]:
-        """Get metadata for all non-deleted manuals in the system."""
+        """Get metadata for all manuals in the system."""
         return [
             {
                 'file_id': file_id,
@@ -491,7 +388,6 @@ class DocumentProcessor:
                 'timestamp': data['timestamp']
             }
             for file_id, data in self.metadata.items()
-            if not data.get('is_deleted', False)  # Only return non-deleted files
         ]
     
     def similarity_search(
@@ -504,13 +400,13 @@ class DocumentProcessor:
         include_deleted: bool = False
     ) -> List[Document]:
         """
-        Search for similar documents to the query with language support.
+        Search for similar documents to the query.
         
         Args:
             query: The search query
-            language: The language to search in (defaults to English)
-            brand: Optional filter for specific brand
-            model: Optional filter for specific model
+            language: The preferred language (OpenAI embeddings work across languages)
+            brand: Optional filter for specific brand (STRICT filtering when provided)
+            model: Optional filter for specific model (STRICT filtering when provided)
             k: Number of results to return
             include_deleted: Whether to include documents marked as deleted
             
@@ -518,110 +414,209 @@ class DocumentProcessor:
             docs: List of Documents similar to the query
         """
         if not self.documents:
+            print("No documents available for search")
             return []
         
-        # Use the appropriate language index
-        if language not in self.language_indices:
-            print(f"Unsupported language: {language}, falling back to English")
-            language = 'en'
+        print(f"🔍 Searching for: '{query}'")
+        print(f"📚 Total documents in database: {len(self.documents)}")
+        print(f"🎯 Filters - Brand: {brand}, Model: {model}")
         
-        index = self.language_indices[language]
-        
-        # Clean and preprocess the query
-        query = self.embeddings.preprocess_text(query)
-        
-        # Embed the query
-        query_embedding = self.embeddings.embed_query(query)
-        
-        # Search the language-specific index
-        search_k = min(k * 10, len(self.documents))
-        D, I = index.search(
-            np.array([query_embedding], dtype=np.float32), 
-            k=search_k
-        )
-        
-        # Filter documents by language and other criteria
-        docs_with_scores = []
-        for i, doc_idx in enumerate(I[0]):
-            if doc_idx < len(self.documents):
-                doc = self.documents[doc_idx]
-                score = D[0][i]
-                
-                # Skip documents in different languages
-                if doc.metadata.get('language', 'en') != language:
-                    continue
-                
-                # Skip deleted documents unless explicitly included
-                file_id = doc.metadata.get('file_id')
-                if not include_deleted and file_id and self.metadata.get(file_id, {}).get('is_deleted', False):
-                    continue
-                
-                # Apply brand/model filters if provided
-                if brand and doc.metadata.get('brand') != brand:
-                    continue
-                if model and doc.metadata.get('model') != model:
-                    continue
-                
-                docs_with_scores.append((doc, score))
-        
-        # Group documents by manual and page
-        manual_groups = {}
-        for doc, score in docs_with_scores:
-            file_id = doc.metadata.get('file_id')
-            page = doc.metadata.get('page')
-            manual_key = f"{doc.metadata.get('brand', 'Unknown')} {doc.metadata.get('model', 'Unknown')}"
-            page_key = f"{manual_key}_page_{page}"
+        # If brand/model specified, directly find matching manuals first
+        if brand or model:
+            print(f"🔒 STRICT FILTERING: Only searching within {brand or 'any'} {model or 'any'} documents")
             
-            if manual_key not in manual_groups:
-                manual_groups[manual_key] = {}
-            if page_key not in manual_groups[manual_key]:
-                manual_groups[manual_key][page_key] = []
-            
-            manual_groups[manual_key][page_key].append((doc, score))
-        
-        # Sort documents within each page by relevance score
-        for manual in manual_groups.values():
-            for page_docs in manual.values():
-                page_docs.sort(key=lambda x: x[1])  # Sort by distance score
-        
-        # Select top documents ensuring context
-        result_docs = []
-        if manual_groups:
-            # Calculate how many docs to take from each manual
-            docs_per_manual = max(2, k // len(manual_groups))
-            
-            for manual_key, manual in manual_groups.items():
-                manual_docs = []
+            # Find matching manual(s) by metadata
+            matching_manuals = []
+            for file_id, manual_meta in self.metadata.items():
+                # Skip deleted manuals
+                if not include_deleted and manual_meta.get('is_deleted', False):
+                    continue
                 
-                # Sort pages by their best matching document score
-                sorted_pages = sorted(
-                    manual.items(),
-                    key=lambda x: min(doc[1] for doc in x[1])  # Use best score from each page
-                )
+                # Check brand/model match
+                manual_brand = manual_meta.get('brand', '').strip()
+                manual_model = manual_meta.get('model', '').strip()
                 
-                for page_key, page_docs in sorted_pages:
-                    # Get the best matching chunks from this page
-                    for doc, score in page_docs:
-                        # Add context from surrounding chunks if available
-                        if doc.metadata.get('prev_chunk_preview'):
-                            doc.metadata['context_before'] = doc.metadata['prev_chunk_preview']
-                        if doc.metadata.get('next_chunk_preview'):
-                            doc.metadata['context_after'] = doc.metadata['next_chunk_preview']
-                        
-                        manual_docs.append(doc)
-                        if len(manual_docs) >= docs_per_manual:
-                            break
+                brand_match = not brand or manual_brand == brand
+                model_match = not model or manual_model == model
+                
+                if brand_match and model_match:
+                    matching_manuals.append({
+                        'file_id': file_id,
+                        'brand': manual_brand,
+                        'model': manual_model,
+                        'start_idx': manual_meta['start_idx'],
+                        'end_idx': manual_meta['end_idx'],
+                        'num_chunks': manual_meta['num_chunks']
+                    })
+            
+            print(f"📋 Found {len(matching_manuals)} matching manual(s):")
+            for manual in matching_manuals:
+                print(f"   - {manual['brand']} {manual['model']} ({manual['num_chunks']} chunks)")
+            
+            if not matching_manuals:
+                print(f"❌ No manuals found for {brand or 'any'} {model or 'any'}")
+                return []
+            
+            # Extract document chunks from matching manuals
+            filtered_docs = []
+            filtered_indices = []
+            
+            for manual in matching_manuals:
+                start_idx = manual['start_idx']
+                end_idx = manual['end_idx']
+                
+                # Add all chunks from this manual
+                for i in range(start_idx, end_idx):
+                    if i < len(self.documents):
+                        filtered_docs.append(self.documents[i])
+                        filtered_indices.append(i)
+            
+            print(f"📄 Extracted {len(filtered_docs)} document chunks from matching manuals")
+            
+            if not filtered_docs:
+                print("❌ No document chunks found in matching manuals")
+                return []
+            
+            # Get embeddings for filtered documents
+            print(f"🔄 Creating embeddings for {len(filtered_docs)} filtered documents...")
+            filtered_texts = [doc.page_content for doc in filtered_docs]
+            filtered_embeddings = self.embeddings.embed_documents(filtered_texts)
+            
+            # Create temporary FAISS index
+            temp_index = faiss.IndexFlatL2(self.embedding_dimensions)
+            temp_index.add(np.array(filtered_embeddings).astype('float32'))
+            
+            # Search within the filtered index
+            query_embedding = self.embeddings.embed_query(query)
+            search_k = min(k * 10, len(filtered_docs))  # Search more to get better results
+            D, I = temp_index.search(
+                np.array([query_embedding], dtype=np.float32), 
+                k=search_k
+            )
+            
+            print(f"🔎 Filtered search returned {len(I[0])} results")
+            
+            # Map back to original documents with scoring
+            docs_with_scores = []
+            for i, temp_idx in enumerate(I[0]):
+                if temp_idx < len(filtered_docs):
+                    doc = filtered_docs[temp_idx]
+                    score = D[0][i]
                     
-                    if len(manual_docs) >= docs_per_manual:
-                        break
-                
-                result_docs.extend(manual_docs)
-                
-                if len(result_docs) >= k:
-                    break
+                    print(f"  📄 Doc {i+1}: Score={score:.4f}, Brand={doc.metadata.get('brand')}, Model={doc.metadata.get('model')}")
+                    print(f"      Content preview: {doc.page_content[:100]}...")
+                    
+                    # Apply content-based scoring improvements
+                    query_lower = query.lower()
+                    content_lower = doc.page_content.lower()
+                    
+                    # Boost for exact phrase matches
+                    if query_lower in content_lower:
+                        score = score * 0.7
+                        print(f"      🎯 EXACT PHRASE MATCH BOOST")
+                    
+                    # Boost for multiple word matches
+                    query_words = query_lower.split()
+                    word_matches = sum(1 for word in query_words if word in content_lower)
+                    if word_matches > 1:
+                        boost_factor = 1.0 - (word_matches * 0.05)
+                        score = score * boost_factor
+                        print(f"      🎯 WORD MATCH BOOST: {word_matches} words")
+                    
+                    # Special boosting for program/cycle queries
+                    program_keywords = ['program', 'cycle', 'course', 'setting', 'mode', 'function']
+                    if any(keyword in query_lower for keyword in program_keywords):
+                        content_length = len(doc.page_content)
+                        if content_length > 500:
+                            score = score * 0.8
+                            print(f"      🎯 DETAILED CONTENT BOOST: {content_length} chars")
+                        
+                        instructional_terms = ['press', 'select', 'button', 'follow', 'step', 'wash', 'rinse', 'spin', 'temperature', 'time', 'recommended', 'use']
+                        instruction_matches = sum(1 for term in instructional_terms if term in content_lower)
+                        if instruction_matches >= 3:
+                            score = score * 0.85
+                            print(f"      🎯 INSTRUCTIONAL CONTENT BOOST: {instruction_matches} terms")
+                        
+                        detail_terms = ['gentle', 'protect', 'temperature', 'detergent', 'fabric', 'care', 'approved', 'woolmark', 'neutral', 'horizontal', 'cradling', 'soaking']
+                        detail_matches = sum(1 for term in detail_terms if term in content_lower)
+                        if detail_matches >= 2:
+                            score = score * 0.9
+                            print(f"      🎯 DETAILED EXPLANATION BOOST: {detail_matches} terms")
+                    
+                    print(f"      ✅ Final score: {score:.4f}")
+                    docs_with_scores.append((doc, score))
         
-        # Return the top k results
-        return result_docs[:k]
+        else:
+            # No brand/model filter - search all documents (original behavior)
+            print("🌐 Searching across ALL documents (no brand/model filter)")
+            
+            query_embedding = self.embeddings.embed_query(query)
+            search_k = min(k * 50, len(self.documents), 200)
+            D, I = self.index.search(
+                np.array([query_embedding], dtype=np.float32), 
+                k=search_k
+            )
+            
+            print(f"🔎 Global search returned {len(I[0])} results")
+            
+            docs_with_scores = []
+            for i, doc_idx in enumerate(I[0]):
+                if doc_idx < len(self.documents):
+                    doc = self.documents[doc_idx]
+                    score = D[0][i]
+                    
+                    # Skip deleted documents
+                    file_id = doc.metadata.get('file_id')
+                    if not include_deleted and file_id and self.metadata.get(file_id, {}).get('is_deleted', False):
+                        continue
+                    
+                    # Apply same scoring improvements as above
+                    query_lower = query.lower()
+                    content_lower = doc.page_content.lower()
+                    
+                    if query_lower in content_lower:
+                        score = score * 0.7
+                    
+                    query_words = query_lower.split()
+                    word_matches = sum(1 for word in query_words if word in content_lower)
+                    if word_matches > 1:
+                        score = score * (1.0 - (word_matches * 0.05))
+                    
+                    docs_with_scores.append((doc, score))
+        
+        print(f"📊 Total candidates after filtering: {len(docs_with_scores)}")
+        
+        # Sort by similarity score (lower is better for L2 distance)
+        docs_with_scores.sort(key=lambda x: x[1])
+        
+        # Take the best results, avoiding duplicates
+        result_docs = []
+        seen_content = set()
+        
+        for doc, score in docs_with_scores[:k*3]:
+            # Avoid near-duplicate content
+            content_hash = hash(doc.page_content[:200])
+            if content_hash in seen_content:
+                continue
+            seen_content.add(content_hash)
+            
+            # Add context from surrounding chunks if available
+            if doc.metadata.get('prev_chunk_preview'):
+                doc.metadata['context_before'] = doc.metadata['prev_chunk_preview']
+            if doc.metadata.get('next_chunk_preview'):
+                doc.metadata['context_after'] = doc.metadata['next_chunk_preview']
+            
+            result_docs.append(doc)
+            
+            if len(result_docs) >= k:
+                break
+        
+        print(f"🎯 Final results: {len(result_docs)} documents")
+        for i, doc in enumerate(result_docs):
+            print(f"  {i+1}. {doc.metadata.get('brand')} {doc.metadata.get('model')} - Page {doc.metadata.get('page')}")
+            print(f"      Content: {doc.page_content[:150]}...")
+        
+        return result_docs
     
     def _generate_file_id(self, file_path: str) -> str:
         """Generate a unique ID for a file based on content and timestamp."""
@@ -638,7 +633,7 @@ class DocumentProcessor:
         return (
             len(self.documents) == 0 and
             len(self.metadata) == 0 and
-            all(index.ntotal == 0 for index in self.language_indices.values())
+            self.index.ntotal == 0
         )
     
     def clear_database(self) -> bool:
@@ -655,21 +650,15 @@ class DocumentProcessor:
             self.documents = []
             self.metadata = {}
             
-            # Reset all language indices
-            for lang in self.language_indices:
-                self.language_indices[lang] = faiss.IndexFlatL2(768)
-            
-            self.embeddings = SimpleEmbeddings()
+            # Reset index
+            self.index = faiss.IndexFlatL2(self.embedding_dimensions)
             
             # Clear files from disk
             vector_db_files = [
                 "documents.json",
                 "metadata.json",
-                "vectorizer.pkl"
+                "manual_index.faiss"
             ]
-            
-            # Add language-specific index files
-            vector_db_files.extend([f"manual_index_{lang}.faiss" for lang in self.language_indices])
             
             for filename in vector_db_files:
                 file_path = os.path.join(self.vector_db_dir, filename)
@@ -694,8 +683,6 @@ class DocumentProcessor:
         Returns:
             Dict containing database statistics
         """
-        active_manuals = [m for m in self.metadata.values()]
-        
         # Count documents by language
         language_counts = {}
         for doc in self.documents:
@@ -706,7 +693,8 @@ class DocumentProcessor:
             'total_documents': len(self.documents),
             'total_manuals': len(self.metadata),
             'documents_by_language': language_counts,
-            'supported_languages': list(self.language_indices.keys()),
+            'embedding_model': OPENAI_EMBEDDING_MODEL,
+            'embedding_dimensions': self.embedding_dimensions,
             'manuals': [{
                 'file_id': file_id,
                 'filename': data['filename'],
@@ -716,4 +704,63 @@ class DocumentProcessor:
                 'num_chunks': data['num_chunks'],
                 'num_pages': data['num_pages']
             } for file_id, data in self.metadata.items()]
-        } 
+        }
+    
+    def debug_database_contents(self, query: str = None) -> Dict:
+        """
+        Debug method to inspect database contents and search behavior.
+        
+        Args:
+            query: Optional query to test search with
+            
+        Returns:
+            Dict with debug information
+        """
+        debug_info = {
+            'total_documents': len(self.documents),
+            'total_manuals': len(self.metadata),
+            'index_size': self.index.ntotal,
+            'manuals': [],
+            'sample_documents': []
+        }
+        
+        # Get manual information
+        for file_id, meta in self.metadata.items():
+            debug_info['manuals'].append({
+                'file_id': file_id,
+                'filename': meta.get('filename'),
+                'brand': meta.get('brand'),
+                'model': meta.get('model'),
+                'num_chunks': meta.get('num_chunks'),
+                'language': meta.get('language')
+            })
+        
+        # Get sample documents
+        for i, doc in enumerate(self.documents[:5]):  # First 5 documents
+            debug_info['sample_documents'].append({
+                'index': i,
+                'brand': doc.metadata.get('brand'),
+                'model': doc.metadata.get('model'),
+                'page': doc.metadata.get('page'),
+                'content_preview': doc.page_content[:200] + "..." if len(doc.page_content) > 200 else doc.page_content
+            })
+        
+        # If query provided, test search
+        if query:
+            print(f"\n🔍 Testing search for: '{query}'")
+            results = self.similarity_search(query, k=3)
+            debug_info['search_test'] = {
+                'query': query,
+                'results_count': len(results),
+                'results': [
+                    {
+                        'brand': doc.metadata.get('brand'),
+                        'model': doc.metadata.get('model'),
+                        'page': doc.metadata.get('page'),
+                        'content_preview': doc.page_content[:150] + "..."
+                    }
+                    for doc in results
+                ]
+            }
+        
+        return debug_info 
