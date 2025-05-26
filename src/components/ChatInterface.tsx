@@ -90,13 +90,23 @@ const BotMessage = styled(MessageContainer)(({ theme }) => ({
 const TypingIndicator = styled(Box)(({ theme }) => ({
   display: 'flex',
   alignItems: 'center',
-  padding: theme.spacing(2),
+  padding: theme.spacing(3),
+  marginBottom: theme.spacing(3),
+  marginTop: theme.spacing(1),
   borderRadius: theme.shape.borderRadius,
   backgroundColor: theme.palette.mode === 'dark' ? '#343541' : '#ffffff',
   color: theme.palette.text.primary,
   width: '100%',
   maxWidth: '850px',
-  margin: '0 auto',
+  margin: '8px auto 24px auto',
+  borderTop: `1px solid ${theme.palette.mode === 'dark' ? '#343541' : '#e5e5e5'}`,
+  borderBottom: `1px solid ${theme.palette.mode === 'dark' ? '#343541' : '#e5e5e5'}`,
+  minHeight: '80px',
+  boxShadow: theme.palette.mode === 'dark' 
+    ? '0 2px 8px rgba(0,0,0,0.3)' 
+    : '0 2px 8px rgba(0,0,0,0.1)',
+  position: 'relative',
+  zIndex: 10,
 }));
 
 const MessageContent = styled(Box)({
@@ -161,9 +171,9 @@ const FeedbackButtons = styled(Box)(({ theme }) => ({
   display: 'flex',
   gap: theme.spacing(1),
   marginTop: theme.spacing(2),
-  marginBottom: theme.spacing(3),
+  marginBottom: theme.spacing(1),
   paddingTop: theme.spacing(0.1),
-  paddingBottom: theme.spacing(4),
+  paddingBottom: theme.spacing(1),
   position: 'relative',
   zIndex: 100,
   backgroundColor: 'transparent',
@@ -329,10 +339,37 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
     ]);
   }, [currentLanguage, t, manual]);
 
-  // Auto-scroll to bottom of messages
+  // Auto-scroll when processing starts to ensure thinking indicator is visible
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+    if (isProcessing) {
+      // Immediate scroll to ensure thinking indicator is visible
+      const scrollToBottom = () => {
+        messagesEndRef.current?.scrollIntoView({ 
+          behavior: 'smooth',
+          block: 'end',
+          inline: 'nearest'
+        });
+      };
+      
+      // Multiple scroll attempts to ensure it works
+      scrollToBottom();
+      setTimeout(scrollToBottom, 50);
+      setTimeout(scrollToBottom, 150);
+    }
+  }, [isProcessing]);
+
+  // Auto-scroll when new messages are added
+  useEffect(() => {
+    if (messages.length > 0) {
+      setTimeout(() => {
+        messagesEndRef.current?.scrollIntoView({ 
+          behavior: 'smooth',
+          block: 'end',
+          inline: 'nearest'
+        });
+      }, 100);
+    }
+  }, [messages.length]);
 
   const handleFeedbackSubmit = async (messageId: number, isPositive: boolean) => {
     setCurrentFeedbackMessageId(messageId);
@@ -454,48 +491,74 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inputValue.trim()) return;
+    if (!inputValue.trim() || isProcessing) return;
 
-    const newUserMessage: Message = {
-      id: messages.length + 1,
+    const userMessage: Message = {
+      id: Date.now(),
       text: inputValue,
       sender: 'user',
     };
 
-    setMessages([...messages, newUserMessage]);
+    setMessages(prev => [...prev, userMessage]);
     setInputValue('');
     setIsProcessing(true);
 
+    // Immediate scroll to bottom when processing starts
+    const scrollToBottom = () => {
+      messagesEndRef.current?.scrollIntoView({ 
+        behavior: 'smooth',
+        block: 'end',
+        inline: 'nearest'
+      });
+    };
+    
+    // Multiple scroll attempts to ensure thinking indicator is visible
+    scrollToBottom();
+    setTimeout(scrollToBottom, 100);
+    setTimeout(scrollToBottom, 200);
+
     try {
-      const response = await fetch('http://localhost:5000/api/chat', {
+      const response = await fetch('/api/chat', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
           message: inputValue,
-          brand: manual?.brand || undefined,
-          model: manual?.model || undefined,
-          language: currentLanguage,
-          responseLanguage: currentLanguage
+          brand: manual?.brand,
+          model: manual?.model,
+          responseLanguage: i18n.language,
         }),
       });
 
+      if (!response.ok) {
+        throw new Error('Failed to get response');
+      }
+
       const data = await response.json();
       
-      const newBotMessage: Message = {
-        id: messages.length + 2,
+      const botMessage: Message = {
+        id: Date.now() + 1,
         text: data.response,
         sender: 'bot',
         showFeedback: true,
       };
+      setMessages(prev => [...prev, botMessage]);
 
-      setMessages(prev => [...prev, newBotMessage]);
+      // Scroll to bottom after bot response with better options
+      setTimeout(() => {
+        messagesEndRef.current?.scrollIntoView({ 
+          behavior: 'smooth',
+          block: 'end',
+          inline: 'nearest'
+        });
+      }, 150);
+
     } catch (error) {
       console.error('Error:', error);
       const errorMessage: Message = {
-        id: messages.length + 2,
-        text: t('errors.chatError'),
+        id: Date.now() + 1,
+        text: 'Sorry, I encountered an error while processing your request. Please try again.',
         sender: 'bot',
         showFeedback: true,
       };
@@ -556,6 +619,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
           display: 'flex',
           justifyContent: 'center',
           width: '100%',
+          paddingBottom: '120px', // Reserve space for fixed input area
         }}>
           <Box sx={{ 
             width: '100%',
@@ -613,8 +677,8 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
 
             <div ref={messagesEndRef} />
             
-            {/* Add bottom padding between messages and input - increased for feedback buttons */}
-            <Box sx={{ height: '180px' }} />
+            {/* Add extra bottom padding to ensure content is never hidden behind input */}
+            <Box sx={{ height: '40px' }} />
           </Box>
         </Box>
 

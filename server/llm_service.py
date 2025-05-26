@@ -5,27 +5,30 @@ from langchain.prompts import PromptTemplate
 from langchain.chains import LLMChain
 from langchain.callbacks.manager import CallbackManagerForLLMRun
 from langchain.llms.base import LLM
+import openai
 
 from config import (
+    LLM_PROVIDER,
+    OPENAI_API_KEY,
+    OPENAI_CHAT_MODEL,
     DEEPSEEK_API_KEY,
     DEEPSEEK_API_BASE,
-    DEFAULT_LLM_MODEL,
+    DEEPSEEK_MODEL,
     DEFAULT_LLM_TEMPERATURE,
     DEFAULT_LLM_MAX_TOKENS
 )
 
-class DeepseekLLM(LLM):
-    """Custom LLM for Deepseek API."""
+class OpenAILLM(LLM):
+    """Custom LLM for OpenAI ChatGPT API."""
     
     api_key: str
-    api_base: str
-    model: str = DEFAULT_LLM_MODEL
+    model: str = "gpt-3.5-turbo"
     temperature: float = DEFAULT_LLM_TEMPERATURE
     max_tokens: int = DEFAULT_LLM_MAX_TOKENS
     
     @property
     def _llm_type(self) -> str:
-        return "deepseek_api"
+        return "openai_chat"
     
     def _call(
         self,
@@ -34,56 +37,39 @@ class DeepseekLLM(LLM):
         run_manager: Optional[CallbackManagerForLLMRun] = None,
         **kwargs,
     ) -> str:
-        """Call the Deepseek API."""
-        # Format API key correctly - it should be "Bearer sk-..."
-        api_key = self.api_key
-        if api_key and not api_key.startswith("Bearer "):
-            # If it starts with "sk-", add the "Bearer " prefix
-            if api_key.startswith("sk-"):
-                api_key = f"Bearer {api_key}"
-            else:
-                # If it doesn't start with either, assume we need to add "Bearer sk-"
-                api_key = f"Bearer sk-{api_key}"
+        """Call OpenAI ChatGPT API."""
         
-        headers = {
-            "Content-Type": "application/json",
-            "Authorization": api_key
-        }
-        
-        payload = {
-            "model": self.model,
-            "messages": [
-                {"role": "user", "content": prompt}
-            ],
-            "temperature": self.temperature,
-            "max_tokens": self.max_tokens
-        }
-        
-        if stop:
-            payload["stop"] = stop
+        if not self.api_key:
+            return self._generate_fallback_response(prompt)
         
         try:
-            print(f"Calling Deepseek API with model: {self.model}")
-            response = requests.post(
-                f"{self.api_base}/chat/completions",
-                headers=headers,
-                json=payload,
-                timeout=30  # Add timeout to avoid hanging
+            # Set the API key
+            openai.api_key = self.api_key
+            
+            # Prepare the messages
+            messages = [
+                {"role": "user", "content": prompt}
+            ]
+            
+            print(f"Calling OpenAI ChatGPT with model: {self.model}")
+            
+            # Call OpenAI ChatCompletion API
+            response = openai.ChatCompletion.create(
+                model=self.model,
+                messages=messages,
+                temperature=self.temperature,
+                max_tokens=self.max_tokens,
+                stop=stop
             )
-            response.raise_for_status()
             
-            result = response.json()
-            return result["choices"][0]["message"]["content"]
+            return response.choices[0].message.content
+            
         except Exception as e:
-            print(f"Error calling Deepseek API: {e}")
-            if hasattr(response, 'text'):
-                print(f"Response text: {response.text}")
-            
-            # Provide a fallback response based on the prompt
+            print(f"OpenAI API error: {str(e)}")
             return self._generate_fallback_response(prompt)
     
     def _generate_fallback_response(self, prompt: str) -> str:
-        """Generate a fallback response when the API call fails."""
+        """Generate a fallback response when API calls fail."""
         print("Generating fallback response without API")
         
         # Extract the question from the prompt
@@ -115,8 +101,7 @@ class DeepseekLLM(LLM):
             else:
                 return (
                     f"I'm currently having trouble accessing the full response capabilities. "
-                    f"Please check that your Deepseek API key is correctly configured. "
-                    f"The format should be 'sk-...' or you can add 'Bearer sk-...' if needed."
+                    f"Please check that your API key is correctly configured."
                 )
         else:
             return (
@@ -124,27 +109,147 @@ class DeepseekLLM(LLM):
                 "Please ensure your API key is correctly set up or try again later."
             )
 
+class DeepseekLLM(LLM):
+    """Custom LLM for Deepseek API."""
+    
+    api_key: str
+    api_base: str
+    model: str = "deepseek-chat"
+    temperature: float = DEFAULT_LLM_TEMPERATURE
+    max_tokens: int = DEFAULT_LLM_MAX_TOKENS
+    
+    @property
+    def _llm_type(self) -> str:
+        return "deepseek"
+    
+    def _call(
+        self,
+        prompt: str,
+        stop: Optional[List[str]] = None,
+        run_manager: Optional[CallbackManagerForLLMRun] = None,
+        **kwargs,
+    ) -> str:
+        """Call Deepseek API."""
+        
+        if not self.api_key:
+            return self._generate_fallback_response(prompt)
+        
+        try:
+            headers = {
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {self.api_key}"
+            }
+            
+            payload = {
+                "model": self.model,
+                "messages": [
+                    {"role": "user", "content": prompt}
+                ],
+                "temperature": self.temperature,
+                "max_tokens": self.max_tokens,
+                "stream": False
+            }
+            
+            if stop:
+                payload["stop"] = stop
+            
+            print(f"Calling Deepseek API with model: {self.model}")
+            
+            response = requests.post(
+                f"{self.api_base}/chat/completions",
+                headers=headers,
+                json=payload,
+                timeout=30
+            )
+            response.raise_for_status()
+            
+            result = response.json()
+            return result["choices"][0]["message"]["content"]
+            
+        except Exception as e:
+            print(f"Deepseek API error: {str(e)}")
+            return self._generate_fallback_response(prompt)
+    
+    def _generate_fallback_response(self, prompt: str) -> str:
+        """Generate a fallback response when API calls fail."""
+        print("Generating fallback response without API")
+        
+        # Extract the question from the prompt
+        question_match = None
+        if "USER QUESTION:" in prompt:
+            question_match = prompt.split("USER QUESTION:")[-1].strip()
+        elif "USER:" in prompt:
+            question_match = prompt.split("USER:")[-1].strip()
+        
+        # See if we can extract some context
+        context_text = ""
+        if "CONTEXT:" in prompt and question_match:
+            context_parts = prompt.split("CONTEXT:")[1].split(question_match)[0].strip()
+            # Extract a sample from the context
+            if len(context_parts) > 200:
+                context_text = context_parts[:200] + "..."
+            else:
+                context_text = context_parts
+        
+        # Create a basic response
+        if question_match:
+            if context_text:
+                return (
+                    f"I found some information that might help answer your question. "
+                    f"The relevant part from the manual states: '{context_text}'\n\n"
+                    f"Please note that I'm currently running in fallback mode due to API connectivity issues. "
+                    f"For more detailed information, please try again later."
+                )
+            else:
+                return (
+                    f"I'm currently having trouble accessing the full response capabilities. "
+                    f"Please check that your Deepseek API key is correctly configured."
+                )
+        else:
+            return (
+                "I'm unable to generate a complete response at the moment due to API connectivity issues. "
+                "Please ensure your Deepseek API key is correctly set up or try again later."
+            )
+
 class LLMService:
-    """Service for generating responses using Deepseek API."""
+    """Service for generating responses using either OpenAI or Deepseek based on configuration."""
     
     def __init__(self):
-        # Initialize Deepseek LLM using API
-        self.llm = DeepseekLLM(
-            api_key=DEEPSEEK_API_KEY,
-            api_base=DEEPSEEK_API_BASE
-        )
+        # Initialize LLM based on provider selection
+        if LLM_PROVIDER == 'deepseek':
+            self.llm = DeepseekLLM(
+                api_key=DEEPSEEK_API_KEY,
+                api_base=DEEPSEEK_API_BASE,
+                model=DEEPSEEK_MODEL
+            )
+            
+            # Log configuration status
+            if DEEPSEEK_API_KEY:
+                print(f"✅ Deepseek LLM configured with model: {DEEPSEEK_MODEL}")
+            else:
+                print("❌ WARNING: DEEPSEEK_API_KEY is not configured. The system will operate in fallback mode.")
+                print("To use Deepseek, please set your DEEPSEEK_API_KEY environment variable.")
         
-        # Log warning if API key is missing
-        if not DEEPSEEK_API_KEY:
-            print("WARNING: DEEPSEEK_API_KEY is not set in environment variables.")
-            print("The system will operate in fallback mode with limited capabilities.")
-            print("To use the full capabilities, please set the DEEPSEEK_API_KEY environment variable.")
+        else:  # Default to OpenAI
+            self.llm = OpenAILLM(
+                api_key=OPENAI_API_KEY,
+                model=OPENAI_CHAT_MODEL
+            )
+            
+            # Log configuration status
+            if OPENAI_API_KEY:
+                print(f"✅ OpenAI ChatGPT configured with model: {OPENAI_CHAT_MODEL}")
+            else:
+                print("❌ WARNING: OPENAI_API_KEY is not configured. The system will operate in fallback mode.")
+                print("To use OpenAI, please set your OPENAI_API_KEY environment variable.")
+        
+        print(f"🔧 LLM Provider: {LLM_PROVIDER.upper()}")
         
         # Create prompt templates
         self.qa_template = self._create_qa_template()
     
     def _create_qa_template(self) -> PromptTemplate:
-        """Create the Q&A prompt template for Deepseek."""
+        """Create the Q&A prompt template for OpenAI."""
         template = """You are a professional support assistant specialized in electronic appliances. You are helping users with questions about a specific **appliance model**, based strictly on its official user manual.
 
 Use only the provided manual content to answer. Format your response for clarity and safety.

@@ -12,7 +12,7 @@ from googletrans import Translator
 
 from document_processor import DocumentProcessor
 from llm_service import LLMService
-from config import UPLOAD_FOLDER, MAX_CONTENT_LENGTH, MANUAL_FIELDS, DEFAULT_LLM_MODEL, VECTOR_DB_PATH
+from config import UPLOAD_FOLDER, MAX_CONTENT_LENGTH, MANUAL_FIELDS, DEFAULT_LLM_MODEL, VECTOR_DB_PATH, LLM_PROVIDER
 
 app = Flask(__name__)
 CORS(app)  # Enable CORS for all routes
@@ -826,7 +826,7 @@ Summary:"""
 Summary:"""
         
         # Generate summary using LLM
-        print(f"🤖 Generating conversation summary using {DEFAULT_LLM_MODEL}")
+        print(f"🤖 Generating conversation summary using {LLM_PROVIDER.upper()} LLM")
         
         try:
             summary = llm_service.generate_direct_response(
