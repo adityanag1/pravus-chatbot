@@ -9,12 +9,15 @@ import {
   CircularProgress,
   Snackbar,
   Alert,
+  IconButton,
+  Tooltip,
 } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ManualMetadata } from '../services/api';
 import { washingMachineMappings } from '../data/manualMappings';
 import * as apiService from '../services/api';
+import { Download as DownloadIcon } from '@mui/icons-material';
 
 const PageContainer = styled(Box)(({ theme }) => ({
   padding: theme.spacing(3),
@@ -279,6 +282,29 @@ const ManualScreen: React.FC = () => {
     setError(null);
   };
 
+  // Function to handle PDF download
+  const handleDownloadPDF = (manual: ManualMetadata) => {
+    const model = manual.model as keyof typeof washingMachineMappings;
+    const mapping = washingMachineMappings[model];
+    
+    if (mapping && mapping.pdfPath) {
+      // Use the pdfPath directly from the mapping
+      const pdfUrl = mapping.pdfPath;
+      
+      // Extract filename from the path for download attribute
+      const filename = pdfUrl.split('/').pop() || 'manual.pdf';
+      
+      // Create a temporary link element and trigger download
+      const link = document.createElement('a');
+      link.href = pdfUrl;
+      link.download = filename;
+      link.target = '_blank';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+  };
+
   if (loading) {
     return (
       <LoadingContainer>
@@ -369,59 +395,88 @@ const ManualScreen: React.FC = () => {
                   </Typography>
                 )}
                 <Box sx={{ flexGrow: 1 }} />
-                <Button
-                  variant="contained"
-                  fullWidth
-                  sx={{ 
-                    mt: 2,
-                    borderRadius: '15px',
-                    height: '48px',
-                    background: !mapping || isUploading 
-                      ? theme => theme.palette.mode === 'dark' 
-                        ? 'rgba(255, 255, 255, 0.1)' 
-                        : 'rgba(0, 0, 0, 0.1)'
-                      : 'linear-gradient(45deg, #2196F3 30%, #21CBF3 90%)',
-                    color: !mapping || isUploading 
-                      ? theme => theme.palette.mode === 'dark' ? '#666' : '#999'
-                      : '#ffffff',
-                    fontWeight: 'bold',
-                    fontSize: '1rem',
-                    textTransform: 'none',
-                                          boxShadow: !mapping || isUploading 
-                        ? 'none'
-                        : '0 4px 15px rgba(33, 150, 243, 0.4)',
-                    transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                    '&:hover': {
+                
+                {/* Action buttons container */}
+                <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
+                  {/* Main Chat Button */}
+                  <Button
+                    variant="contained"
+                    fullWidth
+                    sx={{ 
+                      borderRadius: '15px',
+                      height: '48px',
                       background: !mapping || isUploading 
                         ? theme => theme.palette.mode === 'dark' 
                           ? 'rgba(255, 255, 255, 0.1)' 
                           : 'rgba(0, 0, 0, 0.1)'
-                        : 'linear-gradient(45deg, #1976d2 30%, #1e88e5 90%)',
-                      transform: !mapping || isUploading ? 'none' : 'translateY(-2px)',
-                                              boxShadow: !mapping || isUploading 
+                        : 'linear-gradient(45deg, #2196F3 30%, #21CBF3 90%)',
+                      color: !mapping || isUploading 
+                        ? theme => theme.palette.mode === 'dark' ? '#666' : '#999'
+                        : '#ffffff',
+                      fontWeight: 'bold',
+                      fontSize: '1rem',
+                      textTransform: 'none',
+                      boxShadow: !mapping || isUploading 
+                        ? 'none'
+                        : '0 4px 15px rgba(33, 150, 243, 0.4)',
+                      transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                      '&:hover': {
+                        background: !mapping || isUploading 
+                          ? theme => theme.palette.mode === 'dark' 
+                            ? 'rgba(255, 255, 255, 0.1)' 
+                            : 'rgba(0, 0, 0, 0.1)'
+                          : 'linear-gradient(45deg, #1976d2 30%, #1e88e5 90%)',
+                        transform: !mapping || isUploading ? 'none' : 'translateY(-2px)',
+                        boxShadow: !mapping || isUploading 
                           ? 'none'
                           : '0 8px 25px rgba(33, 150, 243, 0.6)',
-                    },
-                    '&:disabled': {
-                      background: theme => theme.palette.mode === 'dark' 
-                        ? 'rgba(255, 255, 255, 0.05)' 
-                        : 'rgba(0, 0, 0, 0.05)',
-                      color: theme => theme.palette.mode === 'dark' ? '#444' : '#ccc',
-                    },
-                  }}
-                  onClick={() => handleManualSelect(manual)}
-                  disabled={!mapping || isUploading}
-                >
-                  {isUploading ? (
-                    <CircularProgress size={24} sx={{ color: '#21CBF3' }} />
-                  ) : isCached ? (
-                    'Chat with AI Assistant'
-                  ) : mapping ? (
-                    'Chat with AI Assistant'
-                  ) : (
-                    'Manual Not Available'
+                      },
+                      '&:disabled': {
+                        background: theme => theme.palette.mode === 'dark' 
+                          ? 'rgba(255, 255, 255, 0.05)' 
+                          : 'rgba(0, 0, 0, 0.05)',
+                        color: theme => theme.palette.mode === 'dark' ? '#444' : '#ccc',
+                      },
+                    }}
+                    onClick={() => handleManualSelect(manual)}
+                    disabled={!mapping || isUploading}
+                  >
+                    {isUploading ? (
+                      <CircularProgress size={24} sx={{ color: '#21CBF3' }} />
+                    ) : isCached ? (
+                      'Chat with AI Assistant'
+                    ) : mapping ? (
+                      'Chat with AI Assistant'
+                    ) : (
+                      'Manual Not Available'
+                    )}
+                  </Button>
+                  
+                  {/* Download PDF Button */}
+                  {mapping && mapping.pdfPath && (
+                    <Tooltip title="Download PDF Manual">
+                      <IconButton
+                        sx={{
+                          width: '48px',
+                          height: '48px',
+                          borderRadius: '15px',
+                          background: 'linear-gradient(45deg, #9C27B0 30%, #BA68C8 90%)',
+                          color: '#ffffff',
+                          boxShadow: '0 4px 15px rgba(156, 39, 176, 0.4)',
+                          transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                          '&:hover': {
+                            background: 'linear-gradient(45deg, #7B1FA2 30%, #9C27B0 90%)',
+                            transform: 'translateY(-2px)',
+                            boxShadow: '0 8px 25px rgba(156, 39, 176, 0.6)',
+                          },
+                        }}
+                        onClick={() => handleDownloadPDF(manual)}
+                      >
+                        <DownloadIcon />
+                      </IconButton>
+                    </Tooltip>
                   )}
-                </Button>
+                </Box>
               </ManualCard>
             );
           })}
