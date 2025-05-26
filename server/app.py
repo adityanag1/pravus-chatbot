@@ -5,7 +5,7 @@ import traceback
 from typing import Dict, Any
 from datetime import datetime
 
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_file, abort
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
 from googletrans import Translator
@@ -45,6 +45,55 @@ def health_check():
         'timestamp': time.time(),
         'has_documents': len(doc_processor.documents) > 0
     })
+
+@app.route('/manuals/<path:filename>')
+def serve_manual(filename):
+    """
+    Serve PDF files from the uploads directory.
+    This handles requests like /manuals/washing-machines/Samsung%20Washer%20DC68-02657F%20User%20Guide.pdf
+    """
+    try:
+        # Decode URL-encoded filename
+        import urllib.parse
+        decoded_filename = urllib.parse.unquote(filename)
+        
+        # Extract just the filename from the path (remove category subdirectories)
+        actual_filename = os.path.basename(decoded_filename)
+        
+        print(f"Looking for PDF file: {actual_filename}")
+        
+        # Look for the file in the uploads directory
+        file_path = os.path.join(UPLOAD_FOLDER, actual_filename)
+        
+        if os.path.exists(file_path):
+            print(f"Found and serving PDF file: {file_path}")
+            return send_file(file_path, as_attachment=False, mimetype='application/pdf')
+        
+        # If not found, try to find it by searching through metadata
+        print(f"File not found at {file_path}, searching through metadata...")
+        for file_id, metadata in doc_processor.metadata.items():
+            if metadata.get('filename') == actual_filename:
+                print(f"Found file in metadata: {metadata}")
+                # Try different possible paths
+                possible_paths = [
+                    os.path.join(UPLOAD_FOLDER, actual_filename),
+                    os.path.join(UPLOAD_FOLDER, metadata.get('filename', '')),
+                ]
+                
+                for path in possible_paths:
+                    if os.path.exists(path):
+                        print(f"Found PDF at: {path}")
+                        return send_file(path, as_attachment=False, mimetype='application/pdf')
+        
+        # If still not found, return 404 with helpful message
+        print(f"PDF file not found: {actual_filename}")
+        print(f"Available files in uploads: {os.listdir(UPLOAD_FOLDER) if os.path.exists(UPLOAD_FOLDER) else 'No uploads directory'}")
+        abort(404)
+        
+    except Exception as e:
+        print(f"Error serving PDF file: {str(e)}")
+        print(traceback.format_exc())
+        abort(404)
 
 @app.route('/api/chat', methods=['POST'])
 def chat():
@@ -388,12 +437,11 @@ def upload_file():
                 'error': f'Error processing file: {str(e)}'
             }), 500
         finally:
-            # Clean up the uploaded file after processing
-            try:
-                if os.path.exists(file_path):
-                    os.remove(file_path)
-            except Exception as e:
-                print(f"Error cleaning up file: {str(e)}")
+            # Keep the uploaded file for serving via /manuals/ endpoint
+            # The original PDF is now available for viewing
+            print(f"Original PDF kept at: {file_path}")
+            # Note: We no longer delete the file so it can be served later
+            pass
     except Exception as e:
         print(f"Unexpected error in upload_file: {str(e)}")
         print(traceback.format_exc())

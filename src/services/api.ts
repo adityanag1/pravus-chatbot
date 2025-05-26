@@ -4,7 +4,7 @@
 
 import axios, { AxiosError } from 'axios';
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000/api';
+const API_BASE_URL = 'http://localhost:5000/api'; // Hardcoded to ensure correct backend URL
 
 export interface ChatResponse {
   response: string;
@@ -54,11 +54,19 @@ export interface ApiResponse {
 /**
  * Send a message to the backend and get a response
  */
-export const sendMessage = async (message: string, language: string = 'en', responseLanguage: string = 'en'): Promise<any> => {
+export const sendMessage = async (
+  message: string, 
+  language: string = 'en', 
+  responseLanguage: string = 'en',
+  brand?: string,
+  model?: string
+): Promise<any> => {
   const response = await axios.post(`${API_BASE_URL}/chat`, {
     message,
     language,
-    responseLanguage
+    responseLanguage,
+    brand,
+    model
   });
   
   return response.data;

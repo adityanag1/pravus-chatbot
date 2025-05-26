@@ -29,7 +29,7 @@ import {
 // @ts-ignore
 import ReactMarkdown from 'react-markdown';
 import Header from './Header';
-import { summarizeConversation } from '../services/api';
+import { summarizeConversation, sendMessage } from '../services/api';
 
 // Styled components
 const MessageContainer = styled(Box)(({ theme }) => ({
@@ -518,24 +518,13 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
     setTimeout(scrollToBottom, 200);
 
     try {
-      const response = await fetch('/api/chat', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          message: inputValue,
-          brand: manual?.brand,
-          model: manual?.model,
-          responseLanguage: i18n.language,
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to get response');
-      }
-
-      const data = await response.json();
+      const data = await sendMessage(
+        inputValue,
+        i18n.language,
+        i18n.language,
+        manual?.brand,
+        manual?.model
+      );
       
       const botMessage: Message = {
         id: Date.now() + 1,

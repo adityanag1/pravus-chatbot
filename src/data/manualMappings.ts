@@ -5,8 +5,8 @@ export interface ManualMapping {
 }
 
 export const washingMachineMappings: Record<string, ManualMapping> = {
-  'DC68-03144B-0': {
-    modelNumber: 'DC68-03144B-0',
+  'DC68-03144B-01': {
+    modelNumber: 'DC68-03144B-01',
     pdfPath: '/manuals/washing-machines/Samsung DC68-03144B-01 Owner`s manual.pdf',
     languages: ['en']
   },
