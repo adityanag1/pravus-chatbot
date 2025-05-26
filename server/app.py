@@ -730,7 +730,7 @@ def verify_database():
     
     # Check for consistency
     consistent = (
-        stats['total_documents'] == stats['vector_index_size'] and
+        stats['total_documents'] == stats['index_size'] and
         len(stats['manuals']) == stats['total_manuals'] and
         (is_empty == (stats['total_documents'] == 0))
     )
@@ -914,4 +914,4 @@ Summary:"""
         }), 500
 
 if __name__ == '__main__':
-    app.run(debug=True, host='0.0.0.0', port=5000) 
+    app.run(debug=False, host='0.0.0.0', port=5000) 

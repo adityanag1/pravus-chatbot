@@ -142,6 +142,15 @@ class DocumentProcessor:
         self.documents = self._load_documents() or []
         self.metadata = self._load_metadata() or {}
         
+        # Validate consistency between documents and index
+        if self.documents and self.index.ntotal != len(self.documents):
+            print(f"⚠️  Inconsistency detected: {len(self.documents)} documents but {self.index.ntotal} vectors in index")
+            print("This is normal on first load or after updates. Index will be rebuilt when needed.")
+            # Note: We don't rebuild here to avoid unnecessary processing on every startup
+            # The index will be rebuilt only when actually needed (e.g., during search if mismatch detected)
+        elif self.documents:
+            print(f"✅ Consistency check passed: {len(self.documents)} documents match {self.index.ntotal} vectors")
+        
         print(f"DocumentProcessor initialization complete with {len(self.documents)} documents using OpenAI embeddings.")
     
     def _save_index(self):
@@ -457,94 +466,69 @@ class DocumentProcessor:
                 print(f"❌ No manuals found for {brand or 'any'} {model or 'any'}")
                 return []
             
-            # Extract document chunks from matching manuals
-            filtered_docs = []
-            filtered_indices = []
-            
-            for manual in matching_manuals:
-                start_idx = manual['start_idx']
-                end_idx = manual['end_idx']
-                
-                # Add all chunks from this manual
-                for i in range(start_idx, end_idx):
-                    if i < len(self.documents):
-                        filtered_docs.append(self.documents[i])
-                        filtered_indices.append(i)
-            
-            print(f"📄 Extracted {len(filtered_docs)} document chunks from matching manuals")
-            
-            if not filtered_docs:
-                print("❌ No document chunks found in matching manuals")
-                return []
-            
-            # Get embeddings for filtered documents
-            print(f"🔄 Creating embeddings for {len(filtered_docs)} filtered documents...")
-            filtered_texts = [doc.page_content for doc in filtered_docs]
-            filtered_embeddings = self.embeddings.embed_documents(filtered_texts)
-            
-            # Create temporary FAISS index
-            temp_index = faiss.IndexFlatL2(self.embedding_dimensions)
-            temp_index.add(np.array(filtered_embeddings).astype('float32'))
-            
-            # Search within the filtered index
+            # Use existing index and filter results instead of recreating embeddings
             query_embedding = self.embeddings.embed_query(query)
-            search_k = min(k * 10, len(filtered_docs))  # Search more to get better results
-            D, I = temp_index.search(
+            search_k = min(k * 10, len(self.documents))  # Search more to get better results
+            D, I = self.index.search(
                 np.array([query_embedding], dtype=np.float32), 
                 k=search_k
             )
             
-            print(f"🔎 Filtered search returned {len(I[0])} results")
+            print(f"🔎 Index search returned {len(I[0])} results")
             
-            # Map back to original documents with scoring
+            # Filter results to only include documents from matching manuals
             docs_with_scores = []
-            for i, temp_idx in enumerate(I[0]):
-                if temp_idx < len(filtered_docs):
-                    doc = filtered_docs[temp_idx]
+            for i, doc_idx in enumerate(I[0]):
+                if doc_idx < len(self.documents):
+                    doc = self.documents[doc_idx]
                     score = D[0][i]
                     
-                    print(f"  📄 Doc {i+1}: Score={score:.4f}, Brand={doc.metadata.get('brand')}, Model={doc.metadata.get('model')}")
-                    print(f"      Content preview: {doc.page_content[:100]}...")
-                    
-                    # Apply content-based scoring improvements
-                    query_lower = query.lower()
-                    content_lower = doc.page_content.lower()
-                    
-                    # Boost for exact phrase matches
-                    if query_lower in content_lower:
-                        score = score * 0.7
-                        print(f"      🎯 EXACT PHRASE MATCH BOOST")
-                    
-                    # Boost for multiple word matches
-                    query_words = query_lower.split()
-                    word_matches = sum(1 for word in query_words if word in content_lower)
-                    if word_matches > 1:
-                        boost_factor = 1.0 - (word_matches * 0.05)
-                        score = score * boost_factor
-                        print(f"      🎯 WORD MATCH BOOST: {word_matches} words")
-                    
-                    # Special boosting for program/cycle queries
-                    program_keywords = ['program', 'cycle', 'course', 'setting', 'mode', 'function']
-                    if any(keyword in query_lower for keyword in program_keywords):
-                        content_length = len(doc.page_content)
-                        if content_length > 500:
-                            score = score * 0.8
-                            print(f"      🎯 DETAILED CONTENT BOOST: {content_length} chars")
+                    # Check if this document belongs to one of the matching manuals
+                    doc_file_id = doc.metadata.get('file_id')
+                    if any(manual['file_id'] == doc_file_id for manual in matching_manuals):
                         
-                        instructional_terms = ['press', 'select', 'button', 'follow', 'step', 'wash', 'rinse', 'spin', 'temperature', 'time', 'recommended', 'use']
-                        instruction_matches = sum(1 for term in instructional_terms if term in content_lower)
-                        if instruction_matches >= 3:
-                            score = score * 0.85
-                            print(f"      🎯 INSTRUCTIONAL CONTENT BOOST: {instruction_matches} terms")
+                        print(f"  📄 Doc {len(docs_with_scores)+1}: Score={score:.4f}, Brand={doc.metadata.get('brand')}, Model={doc.metadata.get('model')}")
+                        print(f"      Content preview: {doc.page_content[:100]}...")
                         
-                        detail_terms = ['gentle', 'protect', 'temperature', 'detergent', 'fabric', 'care', 'approved', 'woolmark', 'neutral', 'horizontal', 'cradling', 'soaking']
-                        detail_matches = sum(1 for term in detail_terms if term in content_lower)
-                        if detail_matches >= 2:
-                            score = score * 0.9
-                            print(f"      🎯 DETAILED EXPLANATION BOOST: {detail_matches} terms")
-                    
-                    print(f"      ✅ Final score: {score:.4f}")
-                    docs_with_scores.append((doc, score))
+                        # Apply content-based scoring improvements
+                        query_lower = query.lower()
+                        content_lower = doc.page_content.lower()
+                        
+                        # Boost for exact phrase matches
+                        if query_lower in content_lower:
+                            score = score * 0.7
+                            print(f"      🎯 EXACT PHRASE MATCH BOOST")
+                        
+                        # Boost for multiple word matches
+                        query_words = query_lower.split()
+                        word_matches = sum(1 for word in query_words if word in content_lower)
+                        if word_matches > 1:
+                            boost_factor = 1.0 - (word_matches * 0.05)
+                            score = score * boost_factor
+                            print(f"      🎯 WORD MATCH BOOST: {word_matches} words")
+                        
+                        # Special boosting for program/cycle queries
+                        program_keywords = ['program', 'cycle', 'course', 'setting', 'mode', 'function']
+                        if any(keyword in query_lower for keyword in program_keywords):
+                            content_length = len(doc.page_content)
+                            if content_length > 500:
+                                score = score * 0.8
+                                print(f"      🎯 DETAILED CONTENT BOOST: {content_length} chars")
+                            
+                            instructional_terms = ['press', 'select', 'button', 'follow', 'step', 'wash', 'rinse', 'spin', 'temperature', 'time', 'recommended', 'use']
+                            instruction_matches = sum(1 for term in instructional_terms if term in content_lower)
+                            if instruction_matches >= 3:
+                                score = score * 0.85
+                                print(f"      🎯 INSTRUCTIONAL CONTENT BOOST: {instruction_matches} terms")
+                            
+                            detail_terms = ['gentle', 'protect', 'temperature', 'detergent', 'fabric', 'care', 'approved', 'woolmark', 'neutral', 'horizontal', 'cradling', 'soaking']
+                            detail_matches = sum(1 for term in detail_terms if term in content_lower)
+                            if detail_matches >= 2:
+                                score = score * 0.9
+                                print(f"      🎯 DETAILED EXPLANATION BOOST: {detail_matches} terms")
+                        
+                        print(f"      ✅ Final score: {score:.4f}")
+                        docs_with_scores.append((doc, score))
         
         else:
             # No brand/model filter - search all documents (original behavior)
@@ -692,6 +676,7 @@ class DocumentProcessor:
         return {
             'total_documents': len(self.documents),
             'total_manuals': len(self.metadata),
+            'index_size': self.index.ntotal,
             'documents_by_language': language_counts,
             'embedding_model': OPENAI_EMBEDDING_MODEL,
             'embedding_dimensions': self.embedding_dimensions,
@@ -704,7 +689,7 @@ class DocumentProcessor:
                 'num_chunks': data['num_chunks'],
                 'num_pages': data['num_pages']
             } for file_id, data in self.metadata.items()]
-        } 
+        }
     
     def debug_database_contents(self, query: str = None) -> Dict:
         """
