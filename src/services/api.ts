@@ -32,6 +32,8 @@ export interface FileData {
   name: string;
   brand?: string;
   model?: string;
+  product_type?: string;
+  year?: string;
   timestamp: number;
   file_id?: string;
   language?: string;
@@ -43,6 +45,9 @@ export interface ManualMetadata {
   product_type?: string;
   year?: string;
   language?: string;
+  file_id?: string;
+  filename?: string;
+  isDemoData?: boolean; // Flag to indicate if this is demo/fake data
 }
 
 export interface ApiResponse {
@@ -115,8 +120,8 @@ export const uploadFile = async (
       headers: {
         'Content-Type': 'multipart/form-data',
       },
-      // Add timeout and onUploadProgress handler
-      timeout: 30000, // 30 seconds timeout
+      // Increase timeout to 5 minutes for large file processing
+      timeout: 300000, // 5 minutes timeout
     });
     
     if (!response.data.success) {

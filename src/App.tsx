@@ -9,6 +9,7 @@ import Header from './components/Header';
 import ProductSearch from './components/ProductSearch';
 import ChatInterface from './components/ChatInterface';
 import ManualScreen from './components/ManualScreen';
+import AdminPage from './components/AdminPage';
 
 const RootContainer = styled(Box)(({ theme }) => ({
   display: 'flex',
@@ -202,6 +203,7 @@ const App: React.FC = () => {
                 <Route path="/" element={<ProductSearch />} />
                 <Route path="/chat/:language" element={<ChatInterface mode={mode} toggleColorMode={toggleColorMode} />} />
                 <Route path="/category/:categoryId" element={<ManualScreen />} />
+                <Route path="/admin" element={<AdminPage />} />
               </Routes>
             </Box>
           </MainContent>

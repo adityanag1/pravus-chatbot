@@ -9,7 +9,6 @@ import {
   IconButton,
   CircularProgress,
   PaletteMode,
-  useMediaQuery,
   useTheme,
   styled,
   Tooltip,
@@ -24,7 +23,6 @@ import {
   Send as SendIcon, 
   ThumbUp as ThumbUpIcon,
   ThumbDown as ThumbDownIcon,
-  Star as StarIcon,
 } from '@mui/icons-material';
 // @ts-ignore
 import ReactMarkdown from 'react-markdown';
@@ -293,7 +291,6 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
 
   // Set the language from URL parameter
   useEffect(() => {

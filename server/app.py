@@ -18,6 +18,10 @@ app = Flask(__name__)
 CORS(app)  # Enable CORS for all routes
 app.config['MAX_CONTENT_LENGTH'] = MAX_CONTENT_LENGTH
 
+# Configure server timeouts for file upload processing
+app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 0
+app.config['PERMANENT_SESSION_LIFETIME'] = 1800  # 30 minutes
+
 # Create necessary directories
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 os.makedirs(VECTOR_DB_PATH, exist_ok=True)
@@ -194,8 +198,8 @@ def chat():
             return jsonify({
                 'response': (
                     "I don't have any manuals in my database yet. "
-                    "To help you effectively, please upload your device's manual first. "
-                    "Once uploaded, I can answer specific questions about your device."
+                    "Our system is being updated with new device manuals. "
+                    "Please check back soon or contact support for assistance."
                 ),
                 'sources': [],
                 'timestamp': time.time()
@@ -370,6 +374,7 @@ def upload_file():
         
         print(f"Processing file: {file.filename}")
         print(f"Metadata received: {metadata}")
+        print(f"File size: {file.content_length if hasattr(file, 'content_length') else 'unknown'} bytes")
         
         # Check if this manual already exists
         existing_manuals = doc_processor.get_all_manuals()
@@ -403,10 +408,13 @@ def upload_file():
         file.save(file_path)
         
         print(f"File saved at: {file_path}")
+        print("Starting PDF processing and embedding generation...")
         
         try:
             # Process the PDF and add to vector store with provided metadata
+            print("Calling document processor...")
             file_id = doc_processor.process_pdf(file_path, metadata)
+            print(f"PDF processing completed successfully. File ID: {file_id}")
             
             # Get the stored metadata
             file_metadata = doc_processor.metadata[file_id]
@@ -550,11 +558,17 @@ def get_files():
             'file_id': manual['file_id']
         }
         
-        # Only include brand/model if they exist and are not Unknown
+        # Include all metadata fields if they exist
         if 'brand' in manual and manual['brand'] != 'Unknown':
             file_data['brand'] = manual['brand']
         if 'model' in manual and manual['model'] != 'Unknown':
             file_data['model'] = manual['model']
+        if 'product_type' in manual and manual['product_type'] != 'Unknown':
+            file_data['product_type'] = manual['product_type']
+        if 'year' in manual and manual['year'] != 'Unknown':
+            file_data['year'] = manual['year']
+        if 'language' in manual and manual['language'] != 'Unknown':
+            file_data['language'] = manual['language']
         
         files.append(file_data)
     

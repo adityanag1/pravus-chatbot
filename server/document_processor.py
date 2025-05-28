@@ -47,43 +47,87 @@ class OpenAIEmbeddings:
                 return response
             except openai.error.RateLimitError as e:
                 if attempt < retry_count - 1:
-                    wait_time = (2 ** attempt)  # Exponential backoff
-                    print(f"Rate limit hit, waiting {wait_time} seconds...")
+                    wait_time = (2 ** attempt) + 1  # Exponential backoff with minimum 1 second
+                    print(f"      ⏳ Rate limit hit, waiting {wait_time} seconds... (attempt {attempt + 1}/{retry_count})")
                     time.sleep(wait_time)
                 else:
+                    print(f"      ❌ Rate limit exceeded after {retry_count} attempts")
+                    raise e
+            except openai.error.Timeout as e:
+                if attempt < retry_count - 1:
+                    wait_time = 3 + attempt  # Longer wait for timeouts
+                    print(f"      ⏳ Request timeout, waiting {wait_time} seconds... (attempt {attempt + 1}/{retry_count})")
+                    time.sleep(wait_time)
+                else:
+                    print(f"      ❌ Request timeout after {retry_count} attempts")
                     raise e
             except Exception as e:
                 if attempt < retry_count - 1:
-                    print(f"OpenAI API error (attempt {attempt + 1}): {str(e)}")
-                    time.sleep(1)
+                    wait_time = 1 + attempt
+                    print(f"      ⏳ OpenAI API error: {str(e)}, retrying in {wait_time} seconds... (attempt {attempt + 1}/{retry_count})")
+                    time.sleep(wait_time)
                 else:
+                    print(f"      ❌ OpenAI API error after {retry_count} attempts: {str(e)}")
                     raise e
     
     def embed_documents(self, texts: List[str]) -> np.ndarray:
-        """Convert documents to OpenAI embeddings with batch processing."""
+        """Convert documents to OpenAI embeddings with adaptive batch processing."""
         if not texts:
             return np.zeros((1, self.dimensions), dtype=np.float32)
         
-        # Process in batches to avoid rate limits and token limits
-        batch_size = 100  # Adjust based on your rate limits
-        all_embeddings = []
+        print(f"🧠 Generating embeddings for {len(texts)} text chunks...")
         
-        for i in range(0, len(texts), batch_size):
-            batch = texts[i:i + batch_size]
-            print(f"Processing embedding batch {i//batch_size + 1}/{(len(texts) + batch_size - 1)//batch_size}")
+        # Adaptive batch sizing - start large, reduce if errors occur
+        initial_batch_size = 75  # Start with 75 (between 50 and 100)
+        min_batch_size = 25      # Minimum batch size if errors persist
+        current_batch_size = initial_batch_size
+        consecutive_errors = 0
+        
+        all_embeddings = []
+        i = 0
+        
+        while i < len(texts):
+            batch = texts[i:i + current_batch_size]
+            batch_num = len(all_embeddings) // initial_batch_size + 1
+            total_estimated_batches = (len(texts) + initial_batch_size - 1) // initial_batch_size
+            
+            print(f"   Processing batch {batch_num} with size {current_batch_size} ({len(batch)} chunks)")
             
             try:
                 response = self._make_embedding_request(batch)
                 batch_embeddings = [item['embedding'] for item in response['data']]
                 all_embeddings.extend(batch_embeddings)
+                print(f"   ✅ Batch completed successfully")
+                
+                # Success - can try increasing batch size next time
+                consecutive_errors = 0
+                if current_batch_size < initial_batch_size:
+                    current_batch_size = min(current_batch_size + 10, initial_batch_size)
+                    print(f"   📈 Increasing batch size to {current_batch_size}")
+                
+                # Move to next batch
+                i += len(batch)
+                
+                # Small delay between batches to be respectful to API
+                if i < len(texts):
+                    time.sleep(0.05)  # Reduced delay for speed
+                    
             except Exception as e:
-                print(f"Error processing batch {i//batch_size + 1}: {str(e)}")
-                # Add zero vectors for failed batch
+                print(f"   ❌ Error processing batch: {str(e)}")
+                consecutive_errors += 1
+                
+                # Reduce batch size if getting errors
+                if consecutive_errors >= 2 and current_batch_size > min_batch_size:
+                    current_batch_size = max(current_batch_size // 2, min_batch_size)
+                    print(f"   📉 Reducing batch size to {current_batch_size} due to errors")
+                
+                # Add zero vectors for failed batch and continue
                 batch_embeddings = [np.zeros(self.dimensions).tolist() for _ in batch]
                 all_embeddings.extend(batch_embeddings)
+                i += len(batch)
         
         embeddings_array = np.array(all_embeddings, dtype=np.float32)
-        print(f"Generated {len(embeddings_array)} embeddings with shape {embeddings_array.shape}")
+        print(f"✅ Generated {len(embeddings_array)} embeddings with shape {embeddings_array.shape}")
         return embeddings_array
     
     def embed_query(self, text: str) -> np.ndarray:
@@ -154,9 +198,43 @@ class DocumentProcessor:
         print(f"DocumentProcessor initialization complete with {len(self.documents)} documents using OpenAI embeddings.")
     
     def _save_index(self):
-        """Save FAISS index to disk."""
-        index_path = os.path.join(self.vector_db_dir, "manual_index.faiss")
-        faiss.write_index(self.index, index_path)
+        """Save FAISS index to disk with proper error handling."""
+        try:
+            # Ensure the directory exists
+            os.makedirs(self.vector_db_dir, exist_ok=True)
+            
+            # Use proper path normalization for Windows
+            index_path = os.path.normpath(os.path.join(self.vector_db_dir, "manual_index.faiss"))
+            
+            # Create a temporary file first to avoid corruption
+            temp_path = index_path + ".tmp"
+            
+            print(f"💾 Saving FAISS index to: {index_path}")
+            
+            # Save to temporary file first
+            faiss.write_index(self.index, temp_path)
+            
+            # Remove old file if it exists and move temp file to final location
+            if os.path.exists(index_path):
+                try:
+                    os.remove(index_path)
+                except OSError as e:
+                    print(f"Warning: Could not remove old index file: {e}")
+            
+            # Move temp file to final location
+            os.rename(temp_path, index_path)
+            print(f"✅ FAISS index saved successfully")
+            
+        except Exception as e:
+            print(f"❌ Error saving FAISS index: {str(e)}")
+            # Clean up temp file if it exists
+            temp_path = os.path.normpath(os.path.join(self.vector_db_dir, "manual_index.faiss.tmp"))
+            if os.path.exists(temp_path):
+                try:
+                    os.remove(temp_path)
+                except:
+                    pass
+            raise Exception(f"Failed to save FAISS index: {str(e)}")
     
     def _load_documents(self) -> List[Document]:
         """Load document chunks if they exist."""
@@ -187,34 +265,87 @@ class DocumentProcessor:
         return {}
     
     def _save_documents(self):
-        """Save document chunks to disk."""
-        doc_path = os.path.join(self.vector_db_dir, "documents.json")
-        
-        docs_data = [
-            {
-                'page_content': doc.page_content,
-                'metadata': doc.metadata
-            }
-            for doc in self.documents
-        ]
-        
-        with open(doc_path, 'w', encoding='utf-8') as f:
-            json.dump(docs_data, f, ensure_ascii=False, indent=2)
+        """Save document chunks to disk with error handling."""
+        try:
+            doc_path = os.path.normpath(os.path.join(self.vector_db_dir, "documents.json"))
+            
+            docs_data = [
+                {
+                    'page_content': doc.page_content,
+                    'metadata': doc.metadata
+                }
+                for doc in self.documents
+            ]
+            
+            # Ensure directory exists
+            os.makedirs(self.vector_db_dir, exist_ok=True)
+            
+            with open(doc_path, 'w', encoding='utf-8') as f:
+                json.dump(docs_data, f, ensure_ascii=False, indent=2)
+                
+        except Exception as e:
+            raise Exception(f"Failed to save documents: {str(e)}")
     
     def _save_metadata(self):
-        """Save manual metadata to disk."""
-        meta_path = os.path.join(self.vector_db_dir, "metadata.json")
-        
-        with open(meta_path, 'w', encoding='utf-8') as f:
-            json.dump(self.metadata, f, ensure_ascii=False, indent=2)
+        """Save manual metadata to disk with error handling."""
+        try:
+            meta_path = os.path.normpath(os.path.join(self.vector_db_dir, "metadata.json"))
+            
+            # Ensure directory exists
+            os.makedirs(self.vector_db_dir, exist_ok=True)
+            
+            with open(meta_path, 'w', encoding='utf-8') as f:
+                json.dump(self.metadata, f, ensure_ascii=False, indent=2)
+                
+        except Exception as e:
+            raise Exception(f"Failed to save metadata: {str(e)}")
     
     def _save_state(self):
-        """Save all state to disk: index, documents, and metadata."""
-        print("Saving all state to disk...")
-        self._save_index()
-        self._save_documents()
-        self._save_metadata()
-        print("All state saved successfully")
+        """Save all state to disk: index, documents, and metadata with error handling."""
+        print("💾 Saving all state to disk...")
+        
+        errors = []
+        success_count = 0
+        
+        # Save FAISS index
+        try:
+            self._save_index()
+            success_count += 1
+        except Exception as e:
+            error_msg = f"Failed to save FAISS index: {str(e)}"
+            print(f"❌ {error_msg}")
+            errors.append(error_msg)
+        
+        # Save documents
+        try:
+            self._save_documents()
+            print("✅ Documents saved successfully")
+            success_count += 1
+        except Exception as e:
+            error_msg = f"Failed to save documents: {str(e)}"
+            print(f"❌ {error_msg}")
+            errors.append(error_msg)
+        
+        # Save metadata
+        try:
+            self._save_metadata()
+            print("✅ Metadata saved successfully")
+            success_count += 1
+        except Exception as e:
+            error_msg = f"Failed to save metadata: {str(e)}"
+            print(f"❌ {error_msg}")
+            errors.append(error_msg)
+        
+        # Report results
+        if errors:
+            print(f"⚠️  Partial save completed: {success_count}/3 operations successful")
+            for error in errors:
+                print(f"   - {error}")
+            # Still raise an exception if critical components failed
+            if success_count == 0:
+                raise Exception("All save operations failed: " + "; ".join(errors))
+        else:
+            print("✅ All state saved successfully")
     
     def _detect_language(self, text: str) -> str:
         """Detect the language of the text."""
@@ -226,12 +357,17 @@ class DocumentProcessor:
     def process_pdf(self, file_path: str, metadata: Dict) -> str:
         """Process a PDF file and add it to the vector store."""
         try:
+            print(f"🔄 Starting PDF processing for: {os.path.basename(file_path)}")
+            
             # Generate a unique file ID
             file_id = self._generate_file_id(file_path)
+            print(f"📝 Generated file ID: {file_id}")
             
             # Load and process the PDF
+            print("📖 Loading PDF pages...")
             loader = PyPDFLoader(file_path)
             pages = loader.load()
+            print(f"📄 Loaded {len(pages)} pages from PDF")
             
             if not pages:
                 raise ValueError("No content found in PDF")
@@ -240,6 +376,7 @@ class DocumentProcessor:
             doc_language = metadata.get('language', 'en')
             
             # Enhanced text splitting with better chunking strategy
+            print("✂️ Starting text chunking...")
             text_splitter = RecursiveCharacterTextSplitter(
                 chunk_size=DEFAULT_CHUNK_SIZE,
                 chunk_overlap=DEFAULT_CHUNK_OVERLAP,
@@ -250,7 +387,11 @@ class DocumentProcessor:
             
             # Process each page and maintain metadata
             all_chunks = []
+            print("📝 Processing pages and creating chunks...")
             for i, page in enumerate(pages):
+                if i % 5 == 0:  # Log progress every 5 pages
+                    print(f"   Processing page {i+1}/{len(pages)}")
+                
                 # Extract and clean the text
                 page_text = page.page_content
                 
@@ -294,12 +435,19 @@ class DocumentProcessor:
                     
                     all_chunks.append(chunk)
             
+            print(f"📊 Created {len(all_chunks)} chunks total")
+            
             # Get embeddings for all chunks at once
+            print("🧠 Generating embeddings using OpenAI API...")
+            print(f"   Processing {len(all_chunks)} chunks for embedding generation")
             texts = [chunk.page_content for chunk in all_chunks]
             embeddings = self.embeddings.embed_documents(texts)
+            print("✅ Embedding generation completed")
             
             # Add to FAISS index
+            print("💾 Adding embeddings to FAISS index...")
             self.index.add(np.array(embeddings).astype('float32'))
+            print("✅ FAISS index updated")
             
             # Update documents and metadata
             start_idx = len(self.documents)
@@ -323,7 +471,9 @@ class DocumentProcessor:
             }
             
             # Save state
+            print("💾 Saving database state...")
             self._save_state()
+            print(f"🎉 PDF processing completed successfully! File ID: {file_id}")
             
             return file_id
             

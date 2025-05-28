@@ -12,22 +12,20 @@ import {
   alpha,
 } from '@mui/material';
 import {
-  Devices as ElectronicsIcon,
-  Kitchen as AppliancesIcon,
-  Computer as ComputersIcon,
+  Tv as TvIcon,
+  Headphones as AudioIcon,
   PhoneAndroid as MobileIcon,
+  Computer as ComputersIcon,
+  Kitchen as KitchenAppliancesIcon,
+  Home as HomeAppliancesIcon,
+  Thermostat as HvacIcon,
+  LocalHospital as HealthcareIcon,
+  Lightbulb as LightingIcon,
+  SportsEsports as GamingIcon,
+  CameraAlt as CameraIcon,
+  Memory as ElectronicsIcon,
   Search as SearchIcon,
   Chat as ChatIcon,
-  Lightbulb as LightbulbIcon,
-  Tv as TvIcon,
-  SpeakerGroup as AudioIcon,
-  Hvac as HvacIcon,
-  LocalLaundryService as HomeAppliancesIcon,
-  Countertops as KitchenAppliancesIcon,
-  FitnessCenter as HealthcareIcon,
-  Lightbulb as LightingIcon,
-  VideogameAsset as GamingIcon,
-  Camera as CameraIcon
 } from '@mui/icons-material';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -102,13 +100,6 @@ const IconWrapper = styled(Box)(({ theme }) => ({
   }
 }));
 
-const categoryIcons = {
-  electronics: ElectronicsIcon,
-  appliances: AppliancesIcon,
-  computers: ComputersIcon,
-  mobile: MobileIcon,
-};
-
 const CategoryContainer = styled(Box)(({ theme }) => ({
   display: 'grid',
   gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
@@ -117,17 +108,6 @@ const CategoryContainer = styled(Box)(({ theme }) => ({
   padding: theme.spacing(0, 2),
   [theme.breakpoints.up('sm')]: {
     padding: 0,
-  }
-}));
-
-const CategoryWrapper = styled(Box)(({ theme }) => ({
-  flex: '1 1 calc(25% - ${theme.spacing(3)})',
-  minWidth: '250px',
-  [theme.breakpoints.down('sm')]: {
-    flex: '1 1 100%',
-  },
-  [theme.breakpoints.between('sm', 'md')]: {
-    flex: '1 1 calc(50% - ${theme.spacing(2)})',
   }
 }));
 
@@ -279,7 +259,7 @@ const ProductSearch: React.FC = () => {
       description: t('features.ai_assistant.description')
     },
     {
-      icon: LightbulbIcon,
+      icon: LightingIcon,
       title: t('features.smart_solutions.title'),
       description: t('features.smart_solutions.description')
     }

@@ -473,8 +473,8 @@ Your answer (in {response_language}):"""
                 elif brand:
                     response += f" I don't have any manuals for {brand}."
                 elif not context_docs:
-                    # If no docs at all, suggest uploading a manual
-                    response += " You can upload relevant manuals to get better answers."
+                    # If no docs at all, provide general guidance
+                    response += " Please contact support if you need assistance with specific device manuals."
                 
                 return {
                     "response": response,
