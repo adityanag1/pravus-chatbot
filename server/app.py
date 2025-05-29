@@ -464,6 +464,25 @@ def upload_file():
         
         # Check if this manual already exists
         existing_manuals = doc_processor.get_all_manuals()
+        
+        # First check for duplicate filename
+        filename = secure_filename(file.filename)
+        for existing in existing_manuals:
+            if existing.get('filename') == filename:
+                print(f"File with same name already exists: {filename}")
+                return jsonify({
+                    'success': False,
+                    'error': f'A file with the name "{filename}" already exists in the system. Please rename your file or delete the existing one first.',
+                    'duplicate_info': {
+                        'filename': existing.get('filename'),
+                        'brand': existing.get('brand', 'Unknown'),
+                        'model': existing.get('model', 'Unknown'),
+                        'upload_date': existing.get('timestamp'),
+                        'file_id': existing.get('file_id')
+                    }
+                }), 409  # 409 Conflict status code
+        
+        # Then check for duplicate manual (brand/model/language combination)
         for existing in existing_manuals:
             if (existing.get('brand') == metadata['brand'] and 
                 existing.get('model') == metadata['model'] and

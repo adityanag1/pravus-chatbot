@@ -135,6 +135,20 @@ export const uploadFile = async (
         throw new Error('Upload timeout. Please try again.');
       }
       if (error.response) {
+        // Handle duplicate filename error specifically
+        if (error.response.status === 409 && error.response.data?.duplicate_info) {
+          const duplicateInfo = error.response.data.duplicate_info;
+          const uploadDate = new Date(duplicateInfo.upload_date).toLocaleDateString();
+          throw new Error(
+            `File "${duplicateInfo.filename}" already exists!\n\n` +
+            `Existing file details:\n` +
+            `• Brand: ${duplicateInfo.brand}\n` +
+            `• Model: ${duplicateInfo.model}\n` +
+            `• Upload Date: ${uploadDate}\n\n` +
+            `Please rename your file or delete the existing one first.`
+          );
+        }
+        
         const errorMessage = error.response.data?.error || error.response.statusText;
         throw new Error(`Upload failed: ${errorMessage}`);
       }

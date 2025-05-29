@@ -187,6 +187,13 @@ const AdminPage: React.FC = () => {
 
   // Load manuals on component mount and tab change
   useEffect(() => {
+    // Load manuals on component mount for duplicate filename validation
+    loadManuals();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Reload manuals when switching to manage tab
+  useEffect(() => {
     if (currentTab === 1) {
       loadManuals();
     }
@@ -240,6 +247,22 @@ const AdminPage: React.FC = () => {
       setUploadResult({
         type: 'error',
         message: 'File size exceeds 16MB limit'
+      });
+      return;
+    }
+
+    // Check for duplicate filename in existing manuals
+    const duplicateManual = manuals.find(manual => manual.name === file.name);
+    if (duplicateManual) {
+      const uploadDate = new Date(duplicateManual.timestamp).toLocaleDateString();
+      setUploadResult({
+        type: 'error',
+        message: `File "${file.name}" already exists!\n\n` +
+                 `Existing file details:\n` +
+                 `• Brand: ${duplicateManual.brand || 'Unknown'}\n` +
+                 `• Model: ${duplicateManual.model || 'Unknown'}\n` +
+                 `• Upload Date: ${uploadDate}\n\n` +
+                 `Please rename your file or delete the existing one first.`
       });
       return;
     }
@@ -506,7 +529,16 @@ const AdminPage: React.FC = () => {
             {uploadResult && (
               <Alert 
                 severity={uploadResult.type} 
-                sx={{ mb: 3, borderRadius: 2 }}
+                sx={{ 
+                  mb: 3, 
+                  borderRadius: 2,
+                  '& .MuiAlert-message': {
+                    whiteSpace: 'pre-line', // Preserve line breaks in error messages
+                    fontFamily: uploadResult.type === 'error' && uploadResult.message.includes('already exists') 
+                      ? 'monospace' 
+                      : 'inherit'
+                  }
+                }}
                 icon={uploadResult.type === 'success' ? <CheckCircleIcon /> : <ErrorIcon />}
               >
                 {uploadResult.message}
