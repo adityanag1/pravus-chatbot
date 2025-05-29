@@ -55,6 +55,7 @@ def serve_manual(filename):
     """
     Serve PDF files from the uploads directory.
     This handles requests like /manuals/washing-machines/Samsung%20Washer%20DC68-02657F%20User%20Guide.pdf
+    Supports both viewing in browser and downloading
     """
     try:
         # Decode URL-encoded filename
@@ -66,12 +67,18 @@ def serve_manual(filename):
         
         print(f"Looking for PDF file: {actual_filename}")
         
+        # Check if it's a download request
+        download = request.args.get('download', 'false').lower() == 'true'
+        
         # Look for the file in the uploads directory
         file_path = os.path.join(UPLOAD_FOLDER, actual_filename)
         
         if os.path.exists(file_path):
             print(f"Found and serving PDF file: {file_path}")
-            return send_file(file_path, as_attachment=False, mimetype='application/pdf')
+            if download:
+                return send_file(file_path, as_attachment=True, download_name=actual_filename, mimetype='application/pdf')
+            else:
+                return send_file(file_path, as_attachment=False, mimetype='application/pdf')
         
         # If not found, try to find it by searching through metadata
         print(f"File not found at {file_path}, searching through metadata...")
@@ -87,17 +94,96 @@ def serve_manual(filename):
                 for path in possible_paths:
                     if os.path.exists(path):
                         print(f"Found PDF at: {path}")
-                        return send_file(path, as_attachment=False, mimetype='application/pdf')
+                        if download:
+                            return send_file(path, as_attachment=True, download_name=actual_filename, mimetype='application/pdf')
+                        else:
+                            return send_file(path, as_attachment=False, mimetype='application/pdf')
         
         # If still not found, return 404 with helpful message
         print(f"PDF file not found: {actual_filename}")
         print(f"Available files in uploads: {os.listdir(UPLOAD_FOLDER) if os.path.exists(UPLOAD_FOLDER) else 'No uploads directory'}")
-        abort(404)
+        
+        return jsonify({
+            'error': 'File not found',
+            'message': f'The requested file "{actual_filename}" could not be found.',
+            'available_files': os.listdir(UPLOAD_FOLDER) if os.path.exists(UPLOAD_FOLDER) else []
+        }), 404
         
     except Exception as e:
         print(f"Error serving PDF file: {str(e)}")
         print(traceback.format_exc())
-        abort(404)
+        return jsonify({
+            'error': 'Server error',
+            'message': f'An error occurred while serving the file: {str(e)}'
+        }), 500
+
+@app.route('/api/download/<path:filename>')
+def download_manual(filename):
+    """
+    Force download PDF files from the uploads directory.
+    This endpoint always returns files as attachments for download.
+    """
+    try:
+        # Decode URL-encoded filename
+        import urllib.parse
+        decoded_filename = urllib.parse.unquote(filename)
+        
+        # Extract just the filename from the path (remove category subdirectories)
+        actual_filename = os.path.basename(decoded_filename)
+        
+        print(f"Download request for PDF file: {actual_filename}")
+        
+        # Look for the file in the uploads directory
+        file_path = os.path.join(UPLOAD_FOLDER, actual_filename)
+        
+        if os.path.exists(file_path):
+            print(f"Found and downloading PDF file: {file_path}")
+            # Force download with proper filename
+            return send_file(
+                file_path, 
+                as_attachment=True, 
+                download_name=actual_filename, 
+                mimetype='application/pdf'
+            )
+        
+        # If not found, try to find it by searching through metadata
+        print(f"File not found at {file_path}, searching through metadata...")
+        for file_id, metadata in doc_processor.metadata.items():
+            if metadata.get('filename') == actual_filename:
+                print(f"Found file in metadata: {metadata}")
+                # Try different possible paths
+                possible_paths = [
+                    os.path.join(UPLOAD_FOLDER, actual_filename),
+                    os.path.join(UPLOAD_FOLDER, metadata.get('filename', '')),
+                ]
+                
+                for path in possible_paths:
+                    if os.path.exists(path):
+                        print(f"Found and downloading PDF at: {path}")
+                        return send_file(
+                            path, 
+                            as_attachment=True, 
+                            download_name=actual_filename, 
+                            mimetype='application/pdf'
+                        )
+        
+        # If still not found, return 404 with helpful message
+        print(f"PDF file not found for download: {actual_filename}")
+        print(f"Available files in uploads: {os.listdir(UPLOAD_FOLDER) if os.path.exists(UPLOAD_FOLDER) else 'No uploads directory'}")
+        
+        return jsonify({
+            'error': 'File not found',
+            'message': f'The requested file "{actual_filename}" could not be found for download.',
+            'available_files': os.listdir(UPLOAD_FOLDER) if os.path.exists(UPLOAD_FOLDER) else []
+        }), 404
+        
+    except Exception as e:
+        print(f"Error downloading PDF file: {str(e)}")
+        print(traceback.format_exc())
+        return jsonify({
+            'error': 'Download error',
+            'message': f'An error occurred while downloading the file: {str(e)}'
+        }), 500
 
 @app.route('/api/chat', methods=['POST'])
 def chat():

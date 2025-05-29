@@ -201,6 +201,45 @@ export const getSupportedLanguages = async (): Promise<string[]> => {
 };
 
 /**
+ * Download a file from the server
+ */
+export const downloadFile = async (filename: string): Promise<Blob> => {
+  try {
+    const response = await axios.get(`${API_BASE_URL}/download/${encodeURIComponent(filename)}`, {
+      responseType: 'blob',
+      timeout: 30000, // 30 seconds timeout for downloads
+    });
+    
+    if (response.status !== 200) {
+      throw new Error(`Download failed: ${response.status} ${response.statusText}`);
+    }
+    
+    return response.data;
+  } catch (error) {
+    if (error instanceof AxiosError) {
+      if (error.code === 'ECONNABORTED') {
+        throw new Error('Download timeout. Please try again.');
+      }
+      if (error.response && error.response.data instanceof Blob) {
+        // Try to extract error message from blob response
+        const text = await error.response.data.text();
+        try {
+          const errorData = JSON.parse(text);
+          throw new Error(errorData.message || 'Download failed');
+        } catch {
+          throw new Error('Download failed. Please try again.');
+        }
+      }
+      if (error.response) {
+        const errorMessage = error.response.data?.message || error.response.statusText;
+        throw new Error(`Download failed: ${errorMessage}`);
+      }
+    }
+    throw error;
+  }
+};
+
+/**
  * Summarize a conversation using LLM for support ticket creation
  */
 export const summarizeConversation = async (messages: Array<{text: string, sender: 'user' | 'bot'}>): Promise<string> => {
