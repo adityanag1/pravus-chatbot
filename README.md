@@ -72,22 +72,85 @@ pip install -r requirements.txt
 ```
 
 5. **IMPORTANT**: Set up your API keys by creating a `.env` file in the `server` directory:
+
+**Option 1: Using Deepseek + Regular OpenAI (default)**
 ```env
+LLM_PROVIDER=deepseek
 DEEPSEEK_API_KEY=your_deepseek_api_key_here
 OPENAI_API_KEY=your_openai_api_key_here
 ```
 
+**Option 2: Using Azure OpenAI**
+```env
+LLM_PROVIDER=azure_openai
+AZURE_OPENAI_API_KEY=your_azure_openai_api_key_here
+AZURE_OPENAI_ENDPOINT=https://your-resource-name.openai.azure.com/
+AZURE_OPENAI_CHAT_DEPLOYMENT=gpt-35-turbo
+AZURE_OPENAI_EMBEDDING_DEPLOYMENT=text-embedding-ada-002
+```
+
+**Option 3: Using Regular OpenAI only**
+```env
+LLM_PROVIDER=openai
+OPENAI_API_KEY=your_openai_api_key_here
+```
+
+### Azure OpenAI Setup Instructions
+
+To use Azure OpenAI:
+
+1. **Create Azure OpenAI Resource**:
+   - Go to Azure Portal (https://portal.azure.com)
+   - Create a new "Azure OpenAI" resource
+   - Wait for deployment to complete
+
+2. **Deploy Models**:
+   - In your Azure OpenAI resource, go to "Model deployments"
+   - Deploy a chat model (e.g., `gpt-35-turbo` or `gpt-4`)
+   - Deploy an embedding model (`text-embedding-ada-002`)
+   - Note the deployment names you choose
+
+3. **Get Configuration Values**:
+   - **API Key**: Found in "Keys and Endpoint" section
+   - **Endpoint**: Also in "Keys and Endpoint" section (e.g., `https://your-resource.openai.azure.com/`)
+   - **Deployment Names**: From your model deployments
+
+4. **Set Environment Variables**:
+   - Use the deployment names you created (not the model names)
+   - Example: If you named your GPT-3.5 deployment "my-gpt35", use `AZURE_OPENAI_CHAT_DEPLOYMENT=my-gpt35`
+
 ⚠️ **Security Note**: Never commit your API keys to version control. The `.env` file should be in your `.gitignore`.
 
 Alternatively, set environment variables:
+
+**For Deepseek + OpenAI:**
 ```bash
 # On Windows
+set LLM_PROVIDER=deepseek
 set DEEPSEEK_API_KEY=your_deepseek_api_key_here
 set OPENAI_API_KEY=your_openai_api_key_here
 
 # On macOS/Linux
+export LLM_PROVIDER=deepseek
 export DEEPSEEK_API_KEY=your_deepseek_api_key_here
 export OPENAI_API_KEY=your_openai_api_key_here
+```
+
+**For Azure OpenAI:**
+```bash
+# On Windows
+set LLM_PROVIDER=azure_openai
+set AZURE_OPENAI_API_KEY=your_azure_openai_api_key_here
+set AZURE_OPENAI_ENDPOINT=https://your-resource-name.openai.azure.com/
+set AZURE_OPENAI_CHAT_DEPLOYMENT=gpt-35-turbo
+set AZURE_OPENAI_EMBEDDING_DEPLOYMENT=text-embedding-ada-002
+
+# On macOS/Linux
+export LLM_PROVIDER=azure_openai
+export AZURE_OPENAI_API_KEY=your_azure_openai_api_key_here
+export AZURE_OPENAI_ENDPOINT=https://your-resource-name.openai.azure.com/
+export AZURE_OPENAI_CHAT_DEPLOYMENT=gpt-35-turbo
+export AZURE_OPENAI_EMBEDDING_DEPLOYMENT=text-embedding-ada-002
 ```
 
 6. Run the Flask server:
