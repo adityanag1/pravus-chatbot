@@ -134,6 +134,8 @@ const Avatar = styled(Box)(({ theme }) => ({
   boxShadow: theme.palette.mode === 'dark' ? 'none' : '0 2px 4px rgba(0,0,0,0.1)',
 }));
 
+
+
 interface FormattedMessageProps {
   text: string;
 }
@@ -276,6 +278,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
   const [rating, setRating] = useState<number | null>(null);
   const [ticketDialogOpen, setTicketDialogOpen] = useState(false);
   const [showTicketSuccess, setShowTicketSuccess] = useState(false);
+  const [awaitingClarification, setAwaitingClarification] = useState(false);
   
   // Support ticket form state
   const [ticketForm, setTicketForm] = useState({
@@ -520,8 +523,11 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
         i18n.language,
         i18n.language,
         manual?.brand,
-        manual?.model
+        manual?.model,
+        { awaiting_clarification: awaitingClarification }
       );
+
+      setAwaitingClarification(data.awaiting_clarification);
       
       const botMessage: Message = {
         id: Date.now() + 1,
