@@ -6,7 +6,7 @@ Script to remove duplicate manuals from the database
 import requests
 import json
 
-BASE_URL = "http://localhost:5000/api"
+BASE_URL = "http://172.20.16.58:5000/api"
 
 def get_files():
     """Get all files from the database"""

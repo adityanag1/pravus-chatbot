@@ -236,6 +236,10 @@ class DocumentProcessor:
                     pass
             raise Exception(f"Failed to save FAISS index: {str(e)}")
     
+     
+    def get_retriever(self):
+        return self  # or return a specific retriever object if you have one 
+
     def _load_documents(self) -> List[Document]:
         """Load document chunks if they exist."""
         doc_path = os.path.join(self.vector_db_dir, "documents.json")

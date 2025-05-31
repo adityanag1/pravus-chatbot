@@ -14,6 +14,10 @@ from document_processor import DocumentProcessor
 from llm_service import LLMService
 from config import UPLOAD_FOLDER, MAX_CONTENT_LENGTH, MANUAL_FIELDS, DEFAULT_LLM_MODEL, VECTOR_DB_PATH, LLM_PROVIDER
 
+from tools import retrieve_tool, summarize_tool, translate_tool,greet_tool, help_tool, no_manuals_tool, no_matching_manuals_tool, no_context_tool, generate_tool,clarify_tool
+
+from PravusAgent import PravusAgent
+
 app = Flask(__name__)
 CORS(app)  # Enable CORS for all routes
 app.config['MAX_CONTENT_LENGTH'] = MAX_CONTENT_LENGTH
@@ -26,12 +30,31 @@ app.config['PERMANENT_SESSION_LIFETIME'] = 1800  # 30 minutes
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 os.makedirs(VECTOR_DB_PATH, exist_ok=True)
 
+
+
 # Initialize services
 doc_processor = DocumentProcessor()
 llm_service = LLMService()
 
 # Initialize translator
 translator = Translator()
+retriever = doc_processor.get_retriever()
+
+# Initialize the PravusAgent with the necessary components
+tools = {
+    'greet': greet_tool,
+    'help': help_tool,
+    'retrieve': retrieve_tool,
+    'no_manuals': no_manuals_tool,
+    'no_matching_manuals': no_matching_manuals_tool,
+    'no_context': no_context_tool,
+    'generate': generate_tool,
+    'translate': translate_tool,
+    'summarize': summarize_tool  ,
+    'clarify': clarify_tool
+}                            # Replace with actual tools if needed
+
+pravus_agent  = PravusAgent(retriever, llm_service, tools)
 
 # Log at startup if no documents are available
 if not doc_processor.documents:
@@ -187,6 +210,25 @@ def download_manual(filename):
 
 @app.route('/api/chat', methods=['POST'])
 def chat():
+    data = request.json
+    user_message = data['message']
+    # Get the flag from the frontend, default to False if not present
+    awaiting_clarification = data.get('awaiting_clarification', False)
+    context = {
+        'brand': data.get('brand'),
+        'model': data.get('model'),
+        'response_language': data.get('responseLanguage', 'en'),
+        'doc_processor': doc_processor,
+        'llm_service': llm_service,
+        # 'translator': translator,
+        'awaiting_clarification': awaiting_clarification
+    }
+    response = pravus_agent.act(user_message, context)
+    response['awaiting_clarification'] = context.get('awaiting_clarification', False)
+    return jsonify(response)
+
+# @app.route('/api/chat', methods=['POST'])
+# def chat():
     """
     Process a chat message and return a response based on uploaded manuals.
     When no specific manuals are selected, uses all available knowledge.
@@ -202,12 +244,12 @@ def chat():
         model = data.get('model')
         response_language = data.get('responseLanguage', 'en')  # Get desired response language
         
-        # For general greetings and basic questions, provide helpful responses
+        For general greetings and basic questions, provide helpful responses
         lower_msg = user_message.lower()
         response_text = None
 
         if any(greeting in lower_msg for greeting in ['hello', 'hi ', 'hey', 'greetings']):
-            # Basic greetings in different languages
+            Basic greetings in different languages
             greetings = {
                 'en': "👋 Hi! I'm your Pravus.AI Assistant, ready to help you understand and get the most out of your electronic devices. How can I assist you today?",
                 'es': "👋 ¡Hola! Soy tu Asistente Pravus.AI, listo para ayudarte a entender y aprovechar al máximo tus dispositivos electrónicos. ¿Cómo puedo ayudarte hoy?",
@@ -217,7 +259,7 @@ def chat():
             response_text = greetings.get(response_language, greetings['en'])
 
         elif any(help_query in lower_msg for help_query in ['what can you do', 'what can you help with', 'how can you help']):
-            # Help responses in different languages
+            Help responses in different languages
             help_responses = {
                 'en': (
                     "I'm your dedicated product expert, here to help you with:\n\n"
@@ -277,7 +319,7 @@ def chat():
                 'timestamp': time.time()
             })
 
-        # Check if we have any documents in the vector store
+        Check if we have any documents in the vector store
         active_manuals = [m for m in doc_processor.metadata.values() if not m.get('is_deleted', False)]
         
         if not active_manuals:
@@ -291,7 +333,7 @@ def chat():
                 'timestamp': time.time()
             })
         
-        # If brand/model are specified, verify they exist
+        If brand/model are specified, verify they exist
         if brand or model:
             matching_manuals = [
                 m for m in active_manuals 
@@ -314,7 +356,7 @@ def chat():
                     'timestamp': time.time()
                 })
         
-        # Search for relevant context
+        Search for relevant context
         print(f"\n🔍 CHAT SEARCH: '{user_message}'")
         print(f"🎯 Filters: Brand={brand}, Model={model}")
         
@@ -328,7 +370,7 @@ def chat():
         
         print(f"📋 Search returned {len(context_docs)} context documents")
         
-        # If no relevant context found
+        If no relevant context found
         if not context_docs:
             print("⚠️ No context documents found - providing fallback response")
             
@@ -358,7 +400,7 @@ def chat():
         
         print(f"✅ Found context from {len(set(doc.metadata.get('file_id') for doc in context_docs))} manual(s)")
         
-        # Organize context by manual
+        Organize context by manual
         manual_contexts = {}
         for doc in context_docs:
             manual_key = f"{doc.metadata.get('brand', 'Unknown')} {doc.metadata.get('model', 'Unknown')}"
@@ -370,7 +412,7 @@ def chat():
                 }
             manual_contexts[manual_key]['docs'].append(doc)
         
-        # Format context with clear manual separation and metadata
+        Format context with clear manual separation and metadata
         context_text = ""
         for manual_key, manual_data in manual_contexts.items():
             context_text += f"\n## Manual Information:\n"
@@ -378,7 +420,7 @@ def chat():
             context_text += f"Model: {manual_data['model']}\n\n"
             context_text += f"Content from {manual_key} manual:\n"
             
-            # Sort documents by page number for better context flow
+            Sort documents by page number for better context flow
             sorted_docs = sorted(manual_data['docs'], key=lambda x: x.metadata.get('page', 0))
             for doc in sorted_docs:
                 context_text += f"\nPage {doc.metadata.get('page', 'N/A')}:\n{doc.page_content}\n"
@@ -387,7 +429,7 @@ def chat():
         
         print(f"📝 Generated context text length: {len(context_text)} characters")
         
-        # Generate a response using the LLM
+        Generate a response using the LLM
         response_data = llm_service.generate_response(
             question=user_message,
             context_docs=context_docs,
@@ -397,7 +439,7 @@ def chat():
             use_fallback=False  # Never use fallback if we have documents
         )
         
-        # Translate the response if needed
+        Translate the response if needed
         if response_language != 'en':
             try:
                 response_data['response'] = translator.translate(
@@ -406,9 +448,9 @@ def chat():
                 ).text
             except Exception as e:
                 print(f"Translation error: {str(e)}")
-                # Continue with English if translation fails
+                Continue with English if translation fails
         
-        # Add timestamp to the response
+        Add timestamp to the response
         response_data['timestamp'] = time.time()
         
         return jsonify(response_data)
@@ -417,13 +459,13 @@ def chat():
         print(f"Error in chat endpoint: {str(e)}")
         error_message = "Sorry, I encountered an error while processing your request."
         
-        # Translate error message if needed
+        Translate error message if needed
         if response_language != 'en':
             try:
                 error_message = translator.translate(error_message, dest=response_language).text
             except Exception as e:
                 print(f"Translation error: {str(e)}")
-                # Continue with English if translation fails
+                Continue with English if translation fails
         
         return jsonify({
             'response': error_message,
