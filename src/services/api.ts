@@ -135,6 +135,20 @@ export const uploadFile = async (
         throw new Error('Upload timeout. Please try again.');
       }
       if (error.response) {
+        // Handle duplicate filename error specifically
+        if (error.response.status === 409 && error.response.data?.duplicate_info) {
+          const duplicateInfo = error.response.data.duplicate_info;
+          const uploadDate = new Date(duplicateInfo.upload_date).toLocaleDateString();
+          throw new Error(
+            `File "${duplicateInfo.filename}" already exists!\n\n` +
+            `Existing file details:\n` +
+            `• Brand: ${duplicateInfo.brand}\n` +
+            `• Model: ${duplicateInfo.model}\n` +
+            `• Upload Date: ${uploadDate}\n\n` +
+            `Please rename your file or delete the existing one first.`
+          );
+        }
+        
         const errorMessage = error.response.data?.error || error.response.statusText;
         throw new Error(`Upload failed: ${errorMessage}`);
       }
@@ -198,6 +212,45 @@ export const getModels = async (brand?: string): Promise<string[]> => {
 export const getSupportedLanguages = async (): Promise<string[]> => {
   const response = await axios.get(`${API_BASE_URL}/languages`);
   return response.data.supported_languages;
+};
+
+/**
+ * Download a file from the server
+ */
+export const downloadFile = async (filename: string): Promise<Blob> => {
+  try {
+    const response = await axios.get(`${API_BASE_URL}/download/${encodeURIComponent(filename)}`, {
+      responseType: 'blob',
+      timeout: 30000, // 30 seconds timeout for downloads
+    });
+    
+    if (response.status !== 200) {
+      throw new Error(`Download failed: ${response.status} ${response.statusText}`);
+    }
+    
+    return response.data;
+  } catch (error) {
+    if (error instanceof AxiosError) {
+      if (error.code === 'ECONNABORTED') {
+        throw new Error('Download timeout. Please try again.');
+      }
+      if (error.response && error.response.data instanceof Blob) {
+        // Try to extract error message from blob response
+        const text = await error.response.data.text();
+        try {
+          const errorData = JSON.parse(text);
+          throw new Error(errorData.message || 'Download failed');
+        } catch {
+          throw new Error('Download failed. Please try again.');
+        }
+      }
+      if (error.response) {
+        const errorMessage = error.response.data?.message || error.response.statusText;
+        throw new Error(`Download failed: ${errorMessage}`);
+      }
+    }
+    throw error;
+  }
 };
 
 /**

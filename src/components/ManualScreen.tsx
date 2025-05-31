@@ -18,6 +18,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { ManualMetadata } from '../services/api';
 import * as apiService from '../services/api';
 import { Download as DownloadIcon } from '@mui/icons-material';
+import { getFiles, getBrands, getModels, downloadFile } from '../services/api';
 
 const PageContainer = styled(Box)(({ theme }) => ({
   padding: theme.spacing(3),
@@ -664,14 +665,31 @@ const ManualScreen: React.FC = () => {
                         }}
                         onClick={() => {
                           if (!manual.isDemoData) {
-                            // Download uploaded file
-                            const link = document.createElement('a');
-                            link.href = `/manuals/${encodeURIComponent(manual.filename || manual.model || 'manual')}`;
-                            link.download = manual.filename || `${manual.model}.pdf`;
-                            link.target = '_blank';
-                            document.body.appendChild(link);
-                            link.click();
-                            document.body.removeChild(link);
+                            // Download uploaded file using the centralized API function
+                            const handleDownload = async () => {
+                              try {
+                                const filename = manual.filename || manual.model || 'manual';
+                                const blob = await downloadFile(filename);
+                                
+                                // Create download link
+                                const url = window.URL.createObjectURL(blob);
+                                const link = document.createElement('a');
+                                link.href = url;
+                                link.download = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
+                                document.body.appendChild(link);
+                                link.click();
+                                
+                                // Cleanup
+                                window.URL.revokeObjectURL(url);
+                                document.body.removeChild(link);
+                                
+                              } catch (error) {
+                                console.error('Download error:', error);
+                                setError(error instanceof Error ? error.message : 'Failed to download file. Please try again.');
+                              }
+                            };
+                            
+                            handleDownload();
                           }
                         }}
                       >

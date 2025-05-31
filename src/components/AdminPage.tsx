@@ -42,7 +42,7 @@ import {
   Refresh as RefreshIcon,
   Storage as StorageIcon
 } from '@mui/icons-material';
-import { uploadFile, FileUploadResponse, getFiles, deleteFile, FileData } from '../services/api';
+import { uploadFile, FileUploadResponse, getFiles, deleteFile, FileData, downloadFile } from '../services/api';
 
 const StyledCard = styled(Card)(({ theme }) => ({
   maxWidth: 1200,
@@ -187,6 +187,13 @@ const AdminPage: React.FC = () => {
 
   // Load manuals on component mount and tab change
   useEffect(() => {
+    // Load manuals on component mount for duplicate filename validation
+    loadManuals();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Reload manuals when switching to manage tab
+  useEffect(() => {
     if (currentTab === 1) {
       loadManuals();
     }
@@ -240,6 +247,22 @@ const AdminPage: React.FC = () => {
       setUploadResult({
         type: 'error',
         message: 'File size exceeds 16MB limit'
+      });
+      return;
+    }
+
+    // Check for duplicate filename in existing manuals
+    const duplicateManual = manuals.find(manual => manual.name === file.name);
+    if (duplicateManual) {
+      const uploadDate = new Date(duplicateManual.timestamp).toLocaleDateString();
+      setUploadResult({
+        type: 'error',
+        message: `File "${file.name}" already exists!\n\n` +
+                 `Existing file details:\n` +
+                 `• Brand: ${duplicateManual.brand || 'Unknown'}\n` +
+                 `• Model: ${duplicateManual.model || 'Unknown'}\n` +
+                 `• Upload Date: ${uploadDate}\n\n` +
+                 `Please rename your file or delete the existing one first.`
       });
       return;
     }
@@ -423,14 +446,33 @@ const AdminPage: React.FC = () => {
     setDeleteDialog({ open: false, manual: null, isDeleting: false });
   };
 
-  const handleDownload = (manual: FileData) => {
-    const link = document.createElement('a');
-    link.href = `/manuals/${encodeURIComponent(manual.name)}`;
-    link.download = manual.name;
-    link.target = '_blank';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const handleDownload = async (manual: FileData) => {
+    try {
+      const filename = manual.name;
+      const blob = await downloadFile(filename);
+      
+      // Create download link
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      
+      // Cleanup
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(link);
+      
+      // Show success notification
+      showNotification(`Successfully downloaded ${filename}`, 'success');
+      
+    } catch (error) {
+      console.error('Download error:', error);
+      showNotification(
+        error instanceof Error ? error.message : 'Failed to download file. Please try again.',
+        'error'
+      );
+    }
   };
 
   const formatFileSize = (bytes: number): string => {
@@ -487,7 +529,16 @@ const AdminPage: React.FC = () => {
             {uploadResult && (
               <Alert 
                 severity={uploadResult.type} 
-                sx={{ mb: 3, borderRadius: 2 }}
+                sx={{ 
+                  mb: 3, 
+                  borderRadius: 2,
+                  '& .MuiAlert-message': {
+                    whiteSpace: 'pre-line', // Preserve line breaks in error messages
+                    fontFamily: uploadResult.type === 'error' && uploadResult.message.includes('already exists') 
+                      ? 'monospace' 
+                      : 'inherit'
+                  }
+                }}
                 icon={uploadResult.type === 'success' ? <CheckCircleIcon /> : <ErrorIcon />}
               >
                 {uploadResult.message}
