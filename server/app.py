@@ -208,24 +208,25 @@ def download_manual(filename):
             'message': f'An error occurred while downloading the file: {str(e)}'
         }), 500
 
-# @app.route('/api/chat', methods=['POST'])
-# def chat():
-#     data = request.json
-#     user_message = data['message']
-#     # Get the flag from the frontend, default to False if not present
-#     awaiting_clarification = data.get('awaiting_clarification', False)
-#     context = {
-#         'brand': data.get('brand'),
-#         'model': data.get('model'),
-#         'response_language': data.get('responseLanguage', 'en'),
-#         'doc_processor': doc_processor,
-#         'llm_service': llm_service,
-#         # 'translator': translator,
-#         'awaiting_clarification': awaiting_clarification
-#     }
-#     response = pravus_agent.act(user_message, context)
-#     response['awaiting_clarification'] = context.get('awaiting_clarification', False)
-#     return jsonify(response)
+
+@app.route('/api/chat', methods=['POST'])
+def chat():
+    data = request.json
+    user_message = data['message']
+    # Get the flag from the frontend, default to False if not present
+    awaiting_clarification = data.get('awaiting_clarification',True)
+    context = {
+        'brand': data.get('brand'),
+        'model': data.get('model'),
+        'response_language': data.get('responseLanguage', 'en'),
+        'doc_processor': doc_processor,
+        'llm_service': llm_service,
+        # 'translator': translator,
+        'awaiting_clarification': awaiting_clarification
+    }
+    response = pravus_agent.act(user_message, context)
+    response['awaiting_clarification'] = context.get('awaiting_clarification',True)
+    return jsonify(response)
 
 @app.route('/api/chat', methods=['POST'])
 def chat():
@@ -311,13 +312,6 @@ def chat():
                 )
             }
             response_text = help_responses.get(response_language, help_responses['en'])
-
-        if response_text:
-            return jsonify({
-                'response': response_text,
-                'sources': [],
-                'timestamp': time.time()
-            })
 
         # Check if we have any documents in the vector store
         active_manuals = [m for m in doc_processor.metadata.values() if not m.get('is_deleted', False)]
