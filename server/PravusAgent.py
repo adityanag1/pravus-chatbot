@@ -12,7 +12,7 @@ class PravusAgent:
         # Extract facts, intent, missing info, etc.
         lower_msg = user_input.lower()
         intent = None
-        if any(greet in lower_msg for greet in ['hello', 'hi ', 'hey', 'greetings']):
+        if any(greet in lower_msg for greet in ['hello', 'hi', 'hey', 'greetings']):
             intent = 'greet'
         elif any(help_query in lower_msg for help_query in ['what can you do', 'what can you help with', 'how can you help']):
             intent = 'help'
@@ -51,12 +51,12 @@ class PravusAgent:
             steps.append({'tool': 'generate', 'args': {'question': user_input, 'context': context}})
             context['awaiting_clarification'] = False  # Reset flag
         # Otherwise, ask for clarification first
-        elif not any(greet in lower_msg for greet in ['hello', 'hi ', 'hey', 'greetings']) and \
+        elif not any(greet in lower_msg for greet in ['hello', 'hi', 'hey', 'greetings']) and \
              not any(help_query in lower_msg for help_query in ['what can you do', 'what can you help with', 'how can you help']):
             steps.append({'tool': 'clarify', 'args': {}})
             context['awaiting_clarification'] = True
         # Handle greetings/help as usual
-        elif any(greet in lower_msg for greet in ['hello', 'hi ', 'hey', 'greetings']):
+        elif any(greet in lower_msg for greet in ['hello', 'hi', 'hey', 'greetings']):
             steps.append({'tool': 'greet', 'args': {}})
         elif any(help_query in lower_msg for help_query in ['what can you do', 'what can you help with', 'how can you help']):
             steps.append({'tool': 'help', 'args': {}})
