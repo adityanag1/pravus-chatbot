@@ -134,6 +134,14 @@ def generate_tool(question, docs, context):
                     'docs': []
                 }
             manual_contexts[manual_key]['docs'].append(doc)
+
+    # --- Add system instruction ---
+    system_instruction = (
+        "You are a helpful assistant. The following is a conversation between a user and you, the assistant. "
+        "Always use the conversation history below to answer the user's question, especially if they refer to previous questions or say things like 'what did I ask before?'. "
+        "If the question is about the manual, use the manual context provided after the conversation history. "
+        "If you do not know the answer, say 'I don't know' rather than saying you don't have access to the conversation."
+    )
         
         # Format context with clear manual separation and metadata
     context_text = ""
@@ -150,9 +158,23 @@ def generate_tool(question, docs, context):
             
             context_text += "\n---\n"  # Add separator between manuals
         
-            print(f"📝 Generated context text length: {len(context_text)} characters")
+            # --- Add conversation history to the prompt ---
+    conversation = context.get('conversation', [])
+    conversation_text = ""
+    for turn in conversation:
+        conversation_text += f"User: {turn.get('user', '')}\n"
+        conversation_text += f"Assistant: {turn.get('response', '')}\n"
+    conversation_text += f"User: {question}\nAssistant:"
+
+    # Combine system instruction, conversation, and manual context
+    full_prompt = f"{system_instruction}\n\n{conversation_text}\n\n{context_text}"
+
+
+    print(f"📝 Generated context text length: {len(context_text)} characters")
+    print(f"📝 Generated conversation text length: {len(conversation_text)} characters")
+
     response_data = llm_service.generate_response(
-        question=question,
+        question=full_prompt,
         context_docs=docs,
         brand=context.get('brand'),
         model=context.get('model'),

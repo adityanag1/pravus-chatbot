@@ -154,12 +154,10 @@ class PravusAgent:
         return steps
 
     def act(self, user_input: str, context: Dict) -> Dict:
-        # Add the last user input to memory before processing
-        if 'conversation' not in context:
-         context['conversation'] = self.memory.copy()
-        else:
-        # Optionally, keep only the last N turns for efficiency
-         context['conversation'] = context['conversation'][-10:]
+        # Use only the conversation from the context (per user)
+        conversation = context.get('conversation', [])
+        # Optionally, keep only the last N turns
+        conversation = conversation[-10:]
 
         monitor_state = self.monitor(user_input, context)
         critique = self.critic(monitor_state, context)
@@ -192,7 +190,9 @@ class PravusAgent:
         if not response:
             response = "Sorry, I couldn't generate a response. Please try rephrasing your question."
 
-        self.memory.append({'user': user_input, 'response': response, 'sources': sources})
+        # Append the new turn to the user's conversation only
+        conversation.append({'user': user_input, 'response': response, 'sources': sources})
+
 
         return {
             'response': response,

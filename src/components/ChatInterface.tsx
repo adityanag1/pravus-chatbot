@@ -279,6 +279,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
   const [ticketDialogOpen, setTicketDialogOpen] = useState(false);
   const [showTicketSuccess, setShowTicketSuccess] = useState(false);
   const [awaitingClarification, setAwaitingClarification] = useState(false);
+  const [conversation, setConversation] = useState<any[]>([]);
   
   // Support ticket form state
   const [ticketForm, setTicketForm] = useState({
@@ -524,10 +525,14 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ toggleColorMode, mode }) 
         i18n.language,
         manual?.brand,
         manual?.model,
-        { awaiting_clarification: awaitingClarification }
+        { awaiting_clarification: awaitingClarification,
+          conversation: conversation
+         }
       );
 
       setAwaitingClarification(data.awaiting_clarification);
+
+      setConversation(data.conversation); // <-- Update conversation from backend
       
       const botMessage: Message = {
         id: Date.now() + 1,
