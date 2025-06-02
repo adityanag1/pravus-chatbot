@@ -1,14 +1,14 @@
 import os
 from dotenv import load_dotenv
 
-# Load environment variables from .env file if present
-load_dotenv()
+# Load .env file from parent directory (project root)
+load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), '..', '.env'))
 
 # LLM Provider Selection
 LLM_PROVIDER = os.environ.get('LLM_PROVIDER', 'deepseek').lower()  # 'openai' or 'deepseek'
 
 # OpenAI Configuration (Used for embeddings and optionally for chat)
-OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY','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')
+OPENAI_API_KEY = os.getenv('OPENAI_API_KEY')
 
 # OpenAI Embeddings Configuration (Always used for document processing)
 OPENAI_EMBEDDING_MODEL = os.environ.get('OPENAI_EMBEDDING_MODEL', 'text-embedding-3-small')  # Cost-effective option
@@ -18,7 +18,7 @@ OPENAI_EMBEDDING_DIMENSIONS = int(os.environ.get('OPENAI_EMBEDDING_DIMENSIONS', 
 OPENAI_CHAT_MODEL = os.environ.get('OPENAI_CHAT_MODEL', 'gpt-3.5-turbo')  # Default chat model
 
 # Deepseek Configuration (Alternative LLM provider)
-DEEPSEEK_API_KEY = os.environ.get('DEEPSEEK_API_KEY', 'sk-40aacdae7a614d5882e6fb17b6c7b408')
+DEEPSEEK_API_KEY = os.getenv('DEEPSEEK_API_KEY')
 DEEPSEEK_API_BASE = os.environ.get('DEEPSEEK_API_BASE', 'https://api.deepseek.com/v1')
 DEEPSEEK_MODEL = os.environ.get('DEEPSEEK_MODEL', 'deepseek-chat')
 

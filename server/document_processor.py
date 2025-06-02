@@ -1,15 +1,14 @@
 import os
-import shutil
 import hashlib
 import json
-from typing import Dict, List, Optional, Union
+from typing import Dict, List, Optional
 from datetime import datetime
 import langdetect
 import time
 
 import numpy as np
 from langchain.text_splitter import RecursiveCharacterTextSplitter
-from langchain.document_loaders import PyPDFLoader, TextLoader
+from langchain.document_loaders import PyPDFLoader
 from langchain.schema import Document
 import faiss
 import openai

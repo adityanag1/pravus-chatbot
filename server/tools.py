@@ -1,5 +1,4 @@
 import time
-from deep_translator import GoogleTranslator
 
 def retrieve_tool(query, context):
     doc_processor = context['doc_processor']
