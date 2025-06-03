@@ -541,16 +541,25 @@ class DocumentProcessor:
     
     def get_all_manuals(self) -> List[Dict]:
         """Get metadata for all manuals in the system."""
-        return [
-            {
-                'file_id': file_id,
-                'filename': data['filename'],
-                'brand': data.get('brand', 'Unknown'),
-                'model': data.get('model', 'Unknown'),
-                'timestamp': data['timestamp']
-            }
-            for file_id, data in self.metadata.items()
-        ]
+        try:
+            # Check if metadata is available
+            if not hasattr(self, 'metadata') or self.metadata is None:
+                print("Warning: metadata not initialized, returning empty list")
+                return []
+            
+            return [
+                {
+                    'file_id': file_id,
+                    'filename': data['filename'],
+                    'brand': data.get('brand', 'Unknown'),
+                    'model': data.get('model', 'Unknown'),
+                    'timestamp': data['timestamp']
+                }
+                for file_id, data in self.metadata.items()
+            ]
+        except Exception as e:
+            print(f"Error in get_all_manuals: {str(e)}")
+            return []  # Return empty list instead of failing
     
     def similarity_search(
         self, 

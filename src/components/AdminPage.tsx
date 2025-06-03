@@ -202,12 +202,46 @@ const AdminPage: React.FC = () => {
 
   const loadManuals = async () => {
     setLoading(true);
+    
+    // Set a timeout to prevent indefinite loading
+    const loadingTimeout = setTimeout(() => {
+      if (loading) {
+        console.warn('Loading manuals timed out, setting empty state');
+        setManuals([]);
+        setLoading(false);
+        showNotification('Loading timed out. Showing empty state. Please refresh if you expect manuals to be present.', 'info');
+      }
+    }, 15000); // 15 second timeout
+    
     try {
       const files = await getFiles();
+      clearTimeout(loadingTimeout); // Clear timeout if request succeeds
       setManuals(files);
+      
+      // If no manuals found, show info message instead of error
+      if (files.length === 0) {
+        console.log('No manuals found in the system');
+      }
     } catch (error) {
+      clearTimeout(loadingTimeout); // Clear timeout if request fails
       console.error('Failed to load manuals:', error);
-      showNotification('Failed to load manuals', 'error');
+      
+      // Provide more specific error messages based on the error type
+      let errorMessage = 'Failed to load manuals';
+      if (error instanceof Error) {
+        if (error.message.includes('timeout')) {
+          errorMessage = 'Request timed out while loading manuals. Please check your connection and try again.';
+        } else if (error.message.includes('network') || error.message.includes('ECONNREFUSED')) {
+          errorMessage = 'Cannot connect to server. Please check if the server is running.';
+        } else {
+          errorMessage = `Failed to load manuals: ${error.message}`;
+        }
+      }
+      
+      showNotification(errorMessage, 'error');
+      
+      // Set empty manuals array so the UI shows "no manuals" instead of hanging
+      setManuals([]);
     } finally {
       setLoading(false);
     }

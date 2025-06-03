@@ -4,7 +4,7 @@
 
 import axios, { AxiosError } from 'axios';
 
-const API_BASE_URL = 'http://172.20.16.58:5000/api'; // Hardcoded to ensure correct backend URL
+const API_BASE_URL = 'http://localhost:5000/api'; // Hardcoded to ensure correct backend URL
 
 export interface ChatResponse {
   response: string;
@@ -164,11 +164,27 @@ export const uploadFile = async (
  */
 export const getFiles = async (): Promise<FileData[]> => {
   try {
-    const response = await axios.get(`${API_BASE_URL}/files`);
+    const response = await axios.get(`${API_BASE_URL}/files`, {
+      timeout: 10000, // 10 seconds timeout for this request
+    });
     // Handle both array and object responses for backward compatibility
     return Array.isArray(response.data) ? response.data : response.data.files || [];
   } catch (error) {
     console.error('Failed to get files:', error);
+    
+    // If it's a timeout or network error, return empty array instead of throwing
+    if (error instanceof AxiosError) {
+      if (error.code === 'ECONNABORTED') {
+        console.warn('Request timeout when fetching files, assuming no manuals exist');
+        return [];
+      }
+      if (error.response?.status === 404 || error.response?.status === 500) {
+        console.warn('Server error when fetching files, assuming no manuals exist');
+        return [];
+      }
+    }
+    
+    // For other errors, still throw to maintain error handling behavior
     throw error;
   }
 };
