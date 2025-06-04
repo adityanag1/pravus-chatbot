@@ -37,9 +37,6 @@ DEFAULT_LLM_MODEL = OPENAI_CHAT_MODEL if LLM_PROVIDER == 'openai' else DEEPSEEK_
 DEFAULT_LLM_TEMPERATURE = float(os.environ.get('DEFAULT_LLM_TEMPERATURE', 0.3))
 DEFAULT_LLM_MAX_TOKENS = int(os.environ.get('DEFAULT_LLM_MAX_TOKENS', 500))
 
-# Enable model quantization for faster inference with less memory
-ENABLE_MODEL_QUANTIZATION = True
-
 # Default RAG parameters
 DEFAULT_CHUNK_SIZE = 1000
 DEFAULT_CHUNK_OVERLAP = 200

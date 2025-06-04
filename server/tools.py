@@ -1,17 +1,5 @@
 import time
 
-def retrieve_tool(query, context):
-    doc_processor = context['doc_processor']
-    brand = context.get('brand')
-    model = context.get('model')
-    return doc_processor.similarity_search(
-        query=query,
-        brand=brand,
-        model=model,
-        k=4,
-        include_deleted=False
-    )
-
 def summarize_tool(docs, context):
     llm_service = context['llm_service']
     return llm_service.summarize_docs(docs)
@@ -193,7 +181,7 @@ def translate_tool(text, context):
         
     except Exception as e:
         print(f"Translation error: {str(e)}")
-        return 
+        return text
     
 def clarify_tool(context):
     return "Can you please provide more details about your issue or question? For example, what are you trying to do, what error or problem are you facing, or what outcome do you expect?"

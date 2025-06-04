@@ -267,6 +267,15 @@ class PravusAgent:
             detected_details['components'] = component_matches
             if component_matches:
                 print(f"  🔩 Components mentioned: {component_matches}")
+            
+            # Determine severity for urgent issues
+            urgent_keywords = ['broken', 'emergency', 'urgent', 'help', 'immediately', 'flooded']
+            if any(keyword in lower_msg for keyword in urgent_keywords):
+                detected_details['severity'] = 'urgent'
+            elif detected_details.get('issues'):
+                detected_details['severity'] = 'high'
+            else:
+                detected_details['severity'] = 'normal'
         
         result = {
             'device_type': detected_device,
@@ -276,77 +285,6 @@ class PravusAgent:
         
         print(f"🔍 DETECT_DEVICE_TYPE: Final result: {result}")
         return result
-
-    def extract_washing_machine_details(self, user_input: str) -> Dict:
-        """Extract specific washing machine components, issues, and context from user input"""
-        lower_msg = user_input.lower()
-        
-        # Washing machine components
-        components = {
-            'drum': ['drum', 'tub', 'basket'],
-            'door': ['door', 'lid', 'hatch'],
-            'filter': ['filter', 'lint trap', 'drain filter'],
-            'hose': ['hose', 'drain hose', 'inlet hose', 'water hose'],
-            'seal': ['seal', 'door seal', 'gasket', 'rubber seal'],
-            'agitator': ['agitator', 'impeller'],
-            'control_panel': ['control panel', 'display', 'buttons', 'knobs'],
-            'pump': ['pump', 'drain pump', 'water pump']
-        }
-        
-        # Common issues/symptoms
-        issues = {
-            'not_starting': ['not starting', 'won\'t start', 'not turning on'],
-            'not_spinning': ['not spinning', 'won\'t spin', 'no spin'],
-            'not_draining': ['not draining', 'won\'t drain', 'water remains'],
-            'leaking': ['leaking', 'water on floor', 'puddle'],
-            'noise': ['noise', 'loud', 'grinding', 'banging', 'squeaking'],
-            'vibration': ['vibrating', 'shaking', 'moving'],
-            'door_issues': ['door won\'t open', 'door stuck', 'lid won\'t close'],
-            'water_issues': ['no water', 'too much water', 'overflowing'],
-            'cleaning_issues': ['not cleaning', 'clothes dirty', 'soap residue'],
-            'odor': ['smells', 'odor', 'musty', 'mold', 'mildew']
-        }
-        
-        # Cycle types
-        cycles = {
-            'normal': ['normal', 'regular', 'cotton'],
-            'delicate': ['delicate', 'gentle', 'hand wash'],
-            'heavy_duty': ['heavy duty', 'heavy', 'bulky'],
-            'quick': ['quick', 'fast', 'express'],
-            'rinse': ['rinse', 'extra rinse'],
-            'spin': ['spin', 'final spin', 'spin only']
-        }
-        
-        detected = {
-            'components': [],
-            'issues': [],
-            'cycles': [],
-            'severity': 'normal'
-        }
-        
-        # Detect components
-        for component, terms in components.items():
-            if any(term in lower_msg for term in terms):
-                detected['components'].append(component)
-        
-        # Detect issues
-        for issue, terms in issues.items():
-            if any(term in lower_msg for term in terms):
-                detected['issues'].append(issue)
-        
-        # Detect cycles
-        for cycle, terms in cycles.items():
-            if any(term in lower_msg for term in terms):
-                detected['cycles'].append(cycle)
-        
-        # Determine severity
-        urgent_keywords = ['broken', 'emergency', 'urgent', 'help', 'immediately', 'flooded']
-        if any(keyword in lower_msg for keyword in urgent_keywords):
-            detected['severity'] = 'urgent'
-        elif detected['issues']:
-            detected['severity'] = 'high'
-        
-        return detected
 
     def enhance_context_with_memory(self, user_input: str, context: Dict, monitor_state: Dict) -> Dict:
         """Enhance context with conversation history and memory"""
@@ -519,50 +457,12 @@ class PravusAgent:
                 'intent': intent,
                 'device_type': None,
                 'query_category': 'conversation_history',
-                'washing_machine_details': None,
+                'device_details': None,
                 'missing_info': [],
                 'user_input': user_input
             }
             print(f"📊 MONITOR: Final result: {result}")
             return result
-        
-        # Washing machine related terms and categories
-        washing_machine_terms = [
-            'washing machine', 'washer', 'laundry machine', 'wash machine',
-            'front load', 'top load', 'agitator', 'drum', 'spin cycle',
-            'rinse cycle', 'wash cycle', 'delicate cycle', 'heavy duty',
-            'quick wash', 'pre-wash', 'fabric softener', 'detergent',
-            'lint filter', 'door seal', 'water inlet', 'drain hose',
-            'control panel', 'display', 'timer', 'load size', 'machine'
-        ]
-        
-        # Problem/troubleshooting terms
-        washing_machine_problems = [
-            'not starting', 'won\'t start', 'not turning on', 'no power',
-            'not spinning', 'not draining', 'water not filling', 'overflowing',
-            'making noise', 'vibrating', 'shaking', 'loud noise', 'grinding',
-            'not washing', 'clothes dirty', 'soap residue', 'stains remain',
-            'door won\'t open', 'door stuck', 'lid won\'t close', 'leaking',
-            'water on floor', 'error code', 'flashing lights', 'beeping',
-            'smells bad', 'musty odor', 'mold', 'mildew', 'not completing cycle',
-            'beep beep', 'beep sounds', 'making beep', 'sounds', 'noise'
-        ]
-        
-        # Maintenance/care terms
-        washing_machine_maintenance = [
-            'clean', 'cleaning', 'maintenance', 'care', 'service',
-            'descale', 'unclog', 'replace filter', 'clean drum',
-            'clean door seal', 'monthly cleaning', 'self clean',
-            'how to maintain', 'prevent problems', 'extend life'
-        ]
-        
-        # Usage/operation terms
-        washing_machine_usage = [
-            'how to use', 'how to operate', 'settings', 'temperature',
-            'water level', 'cycle selection', 'load clothes', 'add detergent',
-            'fabric care', 'wash different fabrics', 'delicate items',
-            'heavy items', 'bulky items', 'first time use', 'setup'
-        ]
         
         print(f"📊 MONITOR: Checking greeting patterns...")
         # Detect greeting patterns
@@ -578,42 +478,6 @@ class PravusAgent:
         else:
             intent = 'query'
             print(f"📊 MONITOR: ✅ Detected query intent")
-            
-            print(f"📊 MONITOR: Checking washing machine terms...")
-            # Detect if it's washing machine related
-            matching_terms = [term for term in washing_machine_terms if term in lower_msg]
-            if matching_terms:
-                device_type = 'washing_machine'
-                print(f"📊 MONITOR: ✅ Washing machine detected via terms: {matching_terms}")
-            else:
-                # Or infer from context even without explicit mention
-                all_problem_terms = washing_machine_problems + washing_machine_maintenance + washing_machine_usage
-                matching_problems = [problem for problem in all_problem_terms if problem in lower_msg]
-                if matching_problems:
-                    device_type = 'washing_machine'  # Likely washing machine related
-                    print(f"📊 MONITOR: ✅ Washing machine detected via context: {matching_problems}")
-                else:
-                    print(f"📊 MONITOR: ❌ No washing machine detection")
-            
-            # Categorize the type of washing machine query
-            if device_type == 'washing_machine':
-                print(f"📊 MONITOR: Categorizing washing machine query...")
-                problem_matches = [problem for problem in washing_machine_problems if problem in lower_msg]
-                maintenance_matches = [maintenance for maintenance in washing_machine_maintenance if maintenance in lower_msg]
-                usage_matches = [usage for usage in washing_machine_usage if usage in lower_msg]
-                
-                if problem_matches:
-                    query_category = 'troubleshooting'
-                    print(f"📊 MONITOR: ✅ Categorized as troubleshooting: {problem_matches}")
-                elif maintenance_matches:
-                    query_category = 'maintenance'
-                    print(f"📊 MONITOR: ✅ Categorized as maintenance: {maintenance_matches}")
-                elif usage_matches:
-                    query_category = 'usage'
-                    print(f"📊 MONITOR: ✅ Categorized as usage: {usage_matches}")
-                else:
-                    query_category = 'general'
-                    print(f"📊 MONITOR: ✅ Categorized as general")
 
         # For electronic manual chatbot, missing brand/model shouldn't block queries
         # The system can work with available manuals and ask for specifics only if needed
@@ -624,17 +488,20 @@ class PravusAgent:
         if context.get('require_model', False) and not context.get('model'):
             missing_info.append('model')
 
-        # Extract detailed washing machine information if detected
-        washing_machine_details = None
-        if device_type == 'washing_machine':
-            print(f"📊 MONITOR: Extracting detailed washing machine info...")
-            washing_machine_details = self.extract_washing_machine_details(user_input)
+        # Extract detailed device information if detected (for all device types)
+        device_details = None
+        if intent == 'query':
+            print(f"📊 MONITOR: Running device detection...")
+            device_info = self.detect_device_type(user_input)
+            device_type = device_info.get('device_type')
+            query_category = device_info.get('category')
+            device_details = device_info.get('details')
 
         result = {
             'intent': intent,
             'device_type': device_type,
             'query_category': query_category,
-            'washing_machine_details': washing_machine_details,
+            'device_details': device_details,
             'missing_info': missing_info,
             'user_input': user_input
         }
@@ -675,7 +542,7 @@ class PravusAgent:
                 print(f"🎯 CRITIC: +0.1 for generic query")
             
             # Boost confidence for specific details
-            details = monitor_state.get('device_details', {}) or monitor_state.get('washing_machine_details', {})
+            details = monitor_state.get('device_details', {})
             if details:
                 print(f"🎯 CRITIC: Found device details: {details}")
                 if details.get('issues'):
@@ -796,8 +663,7 @@ class PravusAgent:
                 generate_args['query_category'] = monitor_state.get('query_category')
                 
                 # Add detailed device context
-                details_key = 'device_details' if device_type != 'washing_machine' else 'washing_machine_details'
-                device_details = monitor_state.get(details_key, {})
+                device_details = monitor_state.get('device_details', {})
                 if device_details:
                     print(f"📋 PLANNER: Adding device details: {device_details}")
                     query_args['device_details'] = device_details
@@ -912,7 +778,7 @@ class PravusAgent:
             'device_type': monitor_state.get('device_type'),
             'query_category': monitor_state.get('query_category'),
             'confidence': critique[2] if len(critique) > 2 else 0.0,
-            'device_details': monitor_state.get('device_details') or monitor_state.get('washing_machine_details'),
+            'device_details': monitor_state.get('device_details'),
             'is_followup': enhanced_context.get('is_followup', False)
         }
         
