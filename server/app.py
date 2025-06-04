@@ -249,7 +249,7 @@ def chat():
         lower_msg = user_message.lower()
         response_text = None
 
-        if any(greeting in lower_msg for greeting in ['hello', 'hi ', 'hey', 'greetings']):
+        if any(greeting in lower_msg for greeting in ['hello', 'hi', 'hey', 'greetings']):
             # Basic greetings in different languages
             greetings = {
                 'en': "👋 Hi! I'm your Pravus.AI Assistant, ready to help you understand and get the most out of your electronic devices. How can I assist you today?",
