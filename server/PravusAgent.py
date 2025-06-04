@@ -2,12 +2,175 @@ from typing import List, Dict, Any, Optional, Tuple
 import time
 import re
 
+
+class ConversationMemory:
+    """Memory system for tracking conversation history"""
+    
+    def __init__(self, max_history: int = 100):
+        self.max_history = max_history
+        self.conversations = []  # List of conversation turns
+        self.topics = {}  # Track topics discussed
+        self.devices = {}  # Track devices mentioned
+        self.issues = {}  # Track issues discussed
+        
+    def add_turn(self, user_input: str, response: str, metadata: Dict = None):
+        """Add a conversation turn to memory"""
+        turn = {
+            'timestamp': time.time(),
+            'user_input': user_input,
+            'response': response,
+            'metadata': metadata or {}
+        }
+        
+        self.conversations.append(turn)
+        
+        # Keep only recent conversations
+        if len(self.conversations) > self.max_history:
+            self.conversations = self.conversations[-self.max_history:]
+        
+        # Update topic tracking
+        self._update_topics(user_input, metadata)
+        self._update_devices(user_input, metadata)
+        self._update_issues(user_input, metadata)
+        
+        print(f"💾 MEMORY: Added turn #{len(self.conversations)}, total turns: {len(self.conversations)}")
+    
+    def _update_topics(self, user_input: str, metadata: Dict):
+        """Track topics discussed in conversation"""
+        category = metadata.get('query_category')
+        if category:
+            if category not in self.topics:
+                self.topics[category] = []
+            self.topics[category].append({
+                'input': user_input,
+                'timestamp': time.time()
+            })
+    
+    def _update_devices(self, user_input: str, metadata: Dict):
+        """Track devices mentioned in conversation"""
+        device_type = metadata.get('device_type')
+        if device_type:
+            if device_type not in self.devices:
+                self.devices[device_type] = []
+            self.devices[device_type].append({
+                'input': user_input,
+                'timestamp': time.time()
+            })
+    
+    def _update_issues(self, user_input: str, metadata: Dict):
+        """Track issues discussed in conversation"""
+        device_details = metadata.get('device_details', {})
+        if device_details is None:
+            device_details = {}
+        issues = device_details.get('issues', [])
+        for issue in issues:
+            if issue not in self.issues:
+                self.issues[issue] = []
+            self.issues[issue].append({
+                'input': user_input,
+                'timestamp': time.time(),
+                'device_type': metadata.get('device_type')
+            })
+    
+    def get_recent_turns(self, count: int = 5) -> List[Dict]:
+        """Get recent conversation turns"""
+        return self.conversations[-count:] if self.conversations else []
+    
+    def get_all_turns(self) -> List[Dict]:
+        """Get all conversation turns"""
+        return self.conversations.copy()
+    
+    def find_similar_questions(self, current_input: str, threshold: float = 0.3) -> List[Dict]:
+        """Find similar questions asked before"""
+        current_words = set(current_input.lower().split())
+        similar = []
+        
+        for turn in self.conversations:
+            turn_words = set(turn['user_input'].lower().split())
+            # Simple similarity based on word overlap
+            overlap = len(current_words.intersection(turn_words))
+            total_words = len(current_words.union(turn_words))
+            similarity = overlap / total_words if total_words > 0 else 0
+            
+            if similarity > threshold:
+                similar.append({
+                    'turn': turn,
+                    'similarity': similarity
+                })
+        
+        # Sort by similarity
+        similar.sort(key=lambda x: x['similarity'], reverse=True)
+        return similar[:3]  # Return top 3 similar questions
+    
+    def get_device_history(self, device_type: str) -> List[Dict]:
+        """Get conversation history for a specific device type"""
+        return self.devices.get(device_type, [])
+    
+    def get_topic_history(self, topic: str) -> List[Dict]:
+        """Get conversation history for a specific topic"""
+        return self.topics.get(topic, [])
+    
+    def get_context_summary(self) -> str:
+        """Generate a summary of conversation context"""
+        if not self.conversations:
+            return "No previous conversation history."
+        
+        recent_turns = self.get_recent_turns(3)
+        summary_parts = []
+        
+        # Recent conversation summary
+        if recent_turns:
+            summary_parts.append("**Recent conversation:**")
+            for i, turn in enumerate(recent_turns, 1):
+                summary_parts.append(f"{i}. User asked: {turn['user_input'][:50]}...")
+        
+        # Devices discussed
+        if self.devices:
+            devices_list = list(self.devices.keys())
+            summary_parts.append(f"**Devices discussed:** {', '.join(devices_list)}")
+        
+        # Topics covered
+        if self.topics:
+            topics_list = list(self.topics.keys())
+            summary_parts.append(f"**Topics covered:** {', '.join(topics_list)}")
+        
+        return "\n".join(summary_parts)
+    
+    def is_followup_question(self, user_input: str) -> bool:
+        """Check if this might be a follow-up question"""
+        followup_indicators = [
+            'also', 'and', 'what about', 'how about', 'additionally',
+            'furthermore', 'moreover', 'in addition', 'another question',
+            'one more thing', 'by the way'
+        ]
+        
+        pronouns = ['it', 'that', 'this', 'them', 'those', 'these']
+        
+        lower_input = user_input.lower()
+        
+        # Check for follow-up indicators
+        has_followup_words = any(indicator in lower_input for indicator in followup_indicators)
+        
+        # Check for pronouns without clear context
+        has_pronouns = any(pronoun in lower_input.split() for pronoun in pronouns)
+        
+        return has_followup_words or (has_pronouns and len(self.conversations) > 0)
+    
+    def clear_memory(self):
+        """Clear all conversation memory"""
+        self.conversations.clear()
+        self.topics.clear()
+        self.devices.clear()
+        self.issues.clear()
+        print("💾 MEMORY: Cleared all conversation history")
+
+
 class PravusAgent:
     def __init__(self, retriever, llm, tools: Dict[str, Any]):
         self.retriever = retriever
         self.llm = llm
         self.tools = tools
-        self.memory = []
+        self.memory = ConversationMemory(max_history=100)  # Enhanced memory system
 
     def detect_device_type(self, user_input: str) -> Dict:
         """Detect device type and extract relevant information"""
@@ -185,31 +348,57 @@ class PravusAgent:
         
         return detected
 
-    def enhance_context(self, user_input: str, context: Dict, monitor_state: Dict) -> Dict:
-        """Enhance context with conversation history and entity extraction"""
+    def enhance_context_with_memory(self, user_input: str, context: Dict, monitor_state: Dict) -> Dict:
+        """Enhance context with conversation history and memory"""
         enhanced_context = context.copy()
+        
+        print(f"🧠 MEMORY_ENHANCE: Enhancing context with memory...")
         
         # Extract entities (brands, models, numbers, etc.)
         entities = self.extract_entities(user_input)
         enhanced_context.update(entities)
         
-        # Track conversation flow
-        conversation = enhanced_context.get('conversation', [])
-        if conversation:
-            # Look for references to previous queries
-            last_query = conversation[-1] if conversation else {}
-            
-            # Handle follow-up questions
-            if any(ref in user_input.lower() for ref in ['that', 'this', 'it', 'same', 'also']):
-                enhanced_context['is_followup'] = True
-                enhanced_context['previous_device'] = last_query.get('device_type')
-                enhanced_context['previous_category'] = last_query.get('category')
+        # Check if this is a follow-up question
+        is_followup = self.memory.is_followup_question(user_input)
+        enhanced_context['is_followup'] = is_followup
+        
+        if is_followup:
+            print(f"🧠 MEMORY_ENHANCE: Detected follow-up question")
+            recent_turns = self.memory.get_recent_turns(3)
+            if recent_turns:
+                # Get context from recent conversation
+                last_turn = recent_turns[-1]
+                enhanced_context['previous_device'] = last_turn['metadata'].get('device_type')
+                enhanced_context['previous_category'] = last_turn['metadata'].get('query_category')
+                enhanced_context['recent_context'] = [turn['user_input'] for turn in recent_turns]
+                print(f"🧠 MEMORY_ENHANCE: Added previous context: {enhanced_context.get('previous_device')}")
+        
+        # Find similar questions from memory
+        similar_questions = self.memory.find_similar_questions(user_input)
+        if similar_questions:
+            enhanced_context['similar_questions'] = similar_questions
+            print(f"🧠 MEMORY_ENHANCE: Found {len(similar_questions)} similar questions")
+        
+        # Add device history if current query is about a device
+        current_device = monitor_state.get('device_type')
+        if current_device:
+            device_history = self.memory.get_device_history(current_device)
+            if device_history:
+                enhanced_context['device_history'] = device_history
+                print(f"🧠 MEMORY_ENHANCE: Added {len(device_history)} previous {current_device} queries")
+        
+        # Add conversation summary
+        context_summary = self.memory.get_context_summary()
+        enhanced_context['conversation_summary'] = context_summary
         
         # Persist device context across conversation
         if monitor_state.get('device_type'):
             enhanced_context['current_device'] = monitor_state['device_type']
         elif enhanced_context.get('previous_device') and enhanced_context.get('is_followup'):
             enhanced_context['current_device'] = enhanced_context['previous_device']
+            # Also update monitor_state for consistency
+            monitor_state['device_type'] = enhanced_context['previous_device']
+            print(f"🧠 MEMORY_ENHANCE: Inherited device context: {enhanced_context['current_device']}")
         
         return enhanced_context
     
@@ -244,6 +433,75 @@ class PravusAgent:
         
         return entities
 
+    def is_conversation_history_query(self, user_input: str) -> bool:
+        """Check if user is asking about conversation history"""
+        history_keywords = [
+            'first question', 'last question', 'previous question', 'earlier question',
+            'what did i ask', 'what was my question', 'conversation history', 
+            'chat history', 'our conversation', 'before', 'previously',
+            'what did we discuss', 'what have we talked about', 'earlier conversation',
+            'my questions', 'questions i asked', 'what have i asked'
+        ]
+        
+        lower_input = user_input.lower()
+        return any(keyword in lower_input for keyword in history_keywords)
+    
+    def handle_conversation_history_query(self, user_input: str) -> str:
+        """Handle questions about conversation history using memory"""
+        lower_input = user_input.lower()
+        
+        # Get conversation history
+        all_turns = self.memory.get_all_turns()
+        if not all_turns:
+            return "We haven't had any previous conversation yet. This is our first interaction!"
+        
+        # Handle specific history queries
+        if 'first' in lower_input:
+            first_turn = all_turns[0]
+            return f"Your first question was: \"{first_turn['user_input']}\"\n\nI responded with: {first_turn['response'][:100]}..."
+        
+        elif 'last' in lower_input or 'previous' in lower_input:
+            if len(all_turns) > 1:
+                last_turn = all_turns[-2]  # Previous turn (current is being processed)
+                return f"Your last question was: \"{last_turn['user_input']}\"\n\nI responded with: {last_turn['response'][:100]}..."
+            else:
+                return "This is our first conversation!"
+        
+        elif any(word in lower_input for word in ['all', 'history', 'everything', 'discussed']):
+            # Provide summary of all questions
+            if len(all_turns) <= 5:
+                summary = "Here's our complete conversation:\n\n"
+                for i, turn in enumerate(all_turns, 1):
+                    summary += f"{i}. You asked: \"{turn['user_input']}\"\n"
+            else:
+                summary = f"We've had {len(all_turns)} exchanges. Here are your recent questions:\n\n"
+                recent_turns = all_turns[-5:]
+                for i, turn in enumerate(recent_turns, len(all_turns)-4):
+                    summary += f"{i}. You asked: \"{turn['user_input']}\"\n"
+            
+            # Add topics summary
+            memory_stats = self.get_memory_stats()
+            if memory_stats['devices_discussed']:
+                summary += f"\n**Devices we've discussed:** {', '.join(memory_stats['devices_discussed'])}\n"
+            if memory_stats['topics_covered']:
+                summary += f"**Topics covered:** {', '.join(memory_stats['topics_covered'])}\n"
+            
+            return summary
+        
+        elif 'count' in lower_input or 'how many' in lower_input:
+            return f"You've asked {len(all_turns)} questions in our conversation so far."
+        
+        else:
+            # General conversation history
+            recent_turns = self.memory.get_recent_turns(3)
+            if recent_turns:
+                response = "Here are your recent questions:\n\n"
+                for i, turn in enumerate(recent_turns, 1):
+                    response += f"{i}. \"{turn['user_input']}\"\n"
+                return response
+            else:
+                return "We haven't had any previous conversation yet."
+
     def monitor(self, user_input: str, context: Dict) -> Dict:
         print(f"\n📊 MONITOR: Analyzing input: '{user_input}'")
         
@@ -252,6 +510,21 @@ class PravusAgent:
         intent = None
         device_type = None
         query_category = None
+        
+        # Check for conversation history queries first
+        if self.is_conversation_history_query(user_input):
+            intent = 'conversation_history'
+            print(f"📊 MONITOR: ✅ Detected conversation history query")
+            result = {
+                'intent': intent,
+                'device_type': None,
+                'query_category': 'conversation_history',
+                'washing_machine_details': None,
+                'missing_info': [],
+                'user_input': user_input
+            }
+            print(f"📊 MONITOR: Final result: {result}")
+            return result
         
         # Washing machine related terms and categories
         washing_machine_terms = [
@@ -429,6 +702,15 @@ class PravusAgent:
             if context_bonus > 0:
                 print(f"🎯 CRITIC: +{context_bonus} for context info")
             
+            # Memory-based confidence boost
+            if context.get('is_followup'):
+                confidence_score += 0.2
+                print(f"🎯 CRITIC: +0.2 for follow-up question with context")
+            
+            if context.get('similar_questions'):
+                confidence_score += 0.1
+                print(f"🎯 CRITIC: +0.1 for similar questions found in memory")
+            
             # Check for ambiguity
             vague_patterns = ['it', 'this', 'that', 'stuff', 'thing', 'something']
             words = monitor_state['user_input'].lower().split()
@@ -481,6 +763,9 @@ class PravusAgent:
         elif monitor_state['intent'] == 'help':
             steps.append({'tool': 'help', 'args': {}})
             print(f"📋 PLANNER: Added help step")
+        elif monitor_state['intent'] == 'conversation_history':
+            steps.append({'tool': 'conversation_history', 'args': {'user_input': monitor_state['user_input']}})
+            print(f"📋 PLANNER: Added conversation_history step")
         elif needs_revision:  # needs_revision - only for truly problematic queries
             steps.append({'tool': 'clarify', 'args': {}})
             context['awaiting_clarification'] = True
@@ -546,12 +831,6 @@ class PravusAgent:
     def act(self, user_input: str, context: Dict) -> Dict:
         print(f"\n🚀 ACT: Starting to process user input: '{user_input}'")
         
-        # Use only the conversation from the context (per user)
-        conversation = context.get('conversation', [])
-        # Optionally, keep only the last N turns
-        conversation = conversation[-10:]
-        print(f"📝 ACT: Loaded {len(conversation)} conversation turns")
-
         print(f"📊 ACT: Calling monitor...")
         monitor_state = self.monitor(user_input, context)
         print(f"📊 ACT: Monitor result: {monitor_state}")
@@ -567,10 +846,10 @@ class PravusAgent:
         else:
             print(f"🔍 ACT: No device detected by enhanced system, keeping monitor results")
         
-        # Enhance context with entities and conversation tracking
-        print(f"🔧 ACT: Enhancing context...")
-        enhanced_context = self.enhance_context(user_input, context, monitor_state)
-        print(f"🔧 ACT: Enhanced context keys: {list(enhanced_context.keys())}")
+        # Enhance context with memory and conversation tracking
+        print(f"🧠 ACT: Enhancing context with memory...")
+        enhanced_context = self.enhance_context_with_memory(user_input, context, monitor_state)
+        print(f"🧠 ACT: Enhanced context keys: {list(enhanced_context.keys())}")
         
         print(f"🎯 ACT: Running critic...")
         critique = self.critic(monitor_state, enhanced_context)
@@ -597,6 +876,9 @@ class PravusAgent:
                 elif tool == 'help':
                     response = self.tools['help'](enhanced_context)
                     print(f"  ✅ Help tool returned: {response[:50]}...")
+                elif tool == 'conversation_history':
+                    response = self.handle_conversation_history_query(args['user_input'])
+                    print(f"  ✅ Conversation history tool returned: {response[:50]}...")
                 elif tool == 'clarify':
                     response = self.tools['clarify'](enhanced_context)
                     print(f"  ✅ Clarify tool returned: {response}")
@@ -625,7 +907,19 @@ class PravusAgent:
             print(f"⚠️ ACT: No response generated, using fallback")
             response = "Sorry, I couldn't generate a response. Please try rephrasing your question."
 
-        # Append the new turn to the user's conversation with enhanced metadata
+        # Store conversation in memory with metadata
+        conversation_metadata = {
+            'device_type': monitor_state.get('device_type'),
+            'query_category': monitor_state.get('query_category'),
+            'confidence': critique[2] if len(critique) > 2 else 0.0,
+            'device_details': monitor_state.get('device_details') or monitor_state.get('washing_machine_details'),
+            'is_followup': enhanced_context.get('is_followup', False)
+        }
+        
+        self.memory.add_turn(user_input, response, conversation_metadata)
+
+        # Also maintain backward compatibility with context conversation
+        conversation = enhanced_context.get('conversation', [])
         conversation_entry = {
             'user': user_input, 
             'response': response, 
@@ -636,7 +930,6 @@ class PravusAgent:
             'timestamp': time.time()
         }
         conversation.append(conversation_entry)
-        print(f"💾 ACT: Added conversation entry, total turns: {len(conversation)}")
 
         final_result = {
             'response': response,
@@ -648,12 +941,37 @@ class PravusAgent:
             'confidence': critique[2] if len(critique) > 2 else 0.0,
             'device_type': monitor_state.get('device_type'),
             'query_category': monitor_state.get('query_category'),
-            'conversation': conversation[-10:]  # Return recent conversation
+            'conversation': conversation[-5:],  # Return recent conversation for backward compatibility
+            'memory_summary': self.memory.get_context_summary(),
+            'is_followup': enhanced_context.get('is_followup', False),
+            'conversation_length': len(self.memory.conversations)
         }
         
         print(f"🎉 ACT: Final response: '{response}'")
         print(f"🎉 ACT: Confidence: {final_result['confidence']:.2f}")
         print(f"🎉 ACT: Device type: {final_result['device_type']}")
         print(f"🎉 ACT: Query category: {final_result['query_category']}")
+        print(f"🎉 ACT: Is followup: {final_result['is_followup']}")
+        print(f"🎉 ACT: Total conversation turns: {final_result['conversation_length']}")
         
         return final_result
+    
+    def get_conversation_history(self, count: int = None) -> List[Dict]:
+        """Get conversation history from memory"""
+        if count is None:
+            return self.memory.get_all_turns()
+        return self.memory.get_recent_turns(count)
+    
+    def clear_conversation_memory(self):
+        """Clear conversation memory"""
+        self.memory.clear_memory()
+    
+    def get_memory_stats(self) -> Dict:
+        """Get statistics about conversation memory"""
+        return {
+            'total_turns': len(self.memory.conversations),
+            'devices_discussed': list(self.memory.devices.keys()),
+            'topics_covered': list(self.memory.topics.keys()),
+            'issues_discussed': list(self.memory.issues.keys()),
+            'memory_summary': self.memory.get_context_summary()
+        }
